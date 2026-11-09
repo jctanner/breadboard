@@ -98,3 +98,30 @@ Open follow-ups owned from the jtanner side:
 When a PR merges: mark the matching draft `fixed-upstream` in
 filed-issues.json, flag the local patch droppable at the next rebase, and
 watch #9036's checklist. #9049 (in the merge queue) is the first one.
+
+## Update 2026-11-09 (CC-20)
+
+- **#9049**: dropped out of the merge queue 11-06 15:55Z (github-merge-queue[bot];
+  its queue-branch E2E run was cancelled and never re-run — no failed check or
+  comment recorded). rh-hemartin re-added it 11-09 13:57Z; position 2,
+  AWAITING_CHECKS, all 54 head checks green. #9209 is position 1.
+- **#9158**: rh-hemartin APPROVED 11-09 13:57Z. Still blocked only because its
+  base is #9049's branch (stacked); mergeable once #9049 lands.
+- **#9056**: dispatch-path allowlist gap CLOSED. Three commits on
+  `jtanner/9038-dispatch-host-allowlist` (= testbox `cc20-9056`, also verify/9056
+  there): dispatch fetch policy (matrix + --route) admits the configured host;
+  GetFileContentAtRef requests the raw media type (fixes the >1 MiB empty-read
+  finding) with a JSON fallback; review lows (%q, receiver rename). Conformance
+  run 2483 PASS: Route + Harness dispatch + Triage all success, base chain
+  fetched from github.local, zero allowlist errors. Skips for that build:
+  0005/0006/0015 (commit 1 supersedes 0015's dispatch-route hunk); 0006's
+  PrivateHosts re-carried as 24445042a. Awaiting human approval to push to the
+  PR branch. rh-hemartin's 11-03 approval persists.
+- **#9052**: the failing `test` check is a flake
+  (TestRunPollJobScript_AnalystUserIDLookupFailureIsNonFatal, internal/scaffold,
+  untouched by the PR; passes 8x locally on the PR head and on main; main itself
+  had an unrelated CI timeout 11-09). Never re-run. Body/threads were already
+  fixed 11-08. Awaiting approval to re-run the failed job.
+- **agents#1873**: rh-hemartin approved 11-03, still unmerged. agents#1869-1872
+  have no findings needing code changes (one advisory low on #1871, GH_HOST
+  binding, explicitly out of scope). All five verified on this stack 11-03.

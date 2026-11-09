@@ -125,3 +125,31 @@ watch #9036's checklist. #9049 (in the merge queue) is the first one.
 - **agents#1873**: rh-hemartin approved 11-03, still unmerged. agents#1869-1872
   have no findings needing code changes (one advisory low on #1871, GH_HOST
   binding, explicitly out of scope). All five verified on this stack 11-03.
+
+## Update 2026-11-09 late evening (CC-20, A-D executed)
+
+- **#9049 MERGED 15:02Z** (#9044 closed). Draft 20 -> fixed-upstream; patch
+  **0004 droppable** at the next breadboard rebase. #9158 (approved by
+  rh-hemartin 13:57Z) now sits directly on main; waiting on CI.
+- **Repo-wide CI breakage since ~22:35Z**: `make lint-all` fails everywhere
+  (main runs 19921+, our PRs) — the unpinned `uvx ty check` picked up a new
+  ty release enforcing `missing-union-attribute` on pre-existing Python
+  (`skills/nextwork/scripts/nextwork.py`). Not caused by any cluster PR;
+  maintainer-side fix needed (pin ty or add the ignore). This blocked the
+  #9052 flake re-run (attempt 2 died in lint before go test) and is holding
+  the whole board's checks red. The merge queue drained (empty as of 23:30Z).
+- **#9056**: 3 commits pushed (578e028bc), body updated, comment posted,
+  all 3 current review threads replied+resolved. New review round opened one
+  low scope-creep finding (dispatch changes vs #9041 scoping) — draft
+  response pending human approval.
+- **#9212 (CC-31/#9211)**: waynesun09 review-swept two mediums (fail-open
+  id check; docs overstating readonly_repo). Both valid; same fail-open gap
+  exists in patch 0022. Fix prepared and verified locally + on the BT stack
+  (commit 52dd2890c on cc20-9212-followups on the testbox checkout):
+  fail-closed uid guard + tests (failing id, empty id), docs and step-message
+  corrections. Awaiting human approval to push to the PR branch and reply.
+- BT stack note: platform actor-authorization features currently fail
+  identically with and without #9212 (pre-existing stack regression, first
+  seen today; those scenarios do not use readonly_repo; fix-authorization,
+  fork-bash-routing and owners-auth pass). Suspect: emulator restart ~02:50Z.
+  Needs its own investigation/bugfile.

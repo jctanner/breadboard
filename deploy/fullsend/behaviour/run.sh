@@ -142,7 +142,17 @@ apply_patch() {
   echo "    applied $(basename "${patch}")"
 }
 echo "==> Applying the build, mirror and behaviour-test patches"
-for patch in "${FULLSEND_PATCHES[@]}"; do apply_patch "${patch}"; done
+# FULLSEND_SKIP_PATCHES (space-separated patch file names) leaves build-list
+# patches out, for verifying an upstream fix that replaces one — same
+# semantics as 05i-build-fullsend.sh.
+for patch in "${FULLSEND_PATCHES[@]}"; do
+  patch_name="$(basename "${patch}")"
+  if [[ " ${FULLSEND_SKIP_PATCHES:-} " == *" ${patch_name} "* ]]; then
+    echo "    skipping ${patch_name} (FULLSEND_SKIP_PATCHES)"
+    continue
+  fi
+  apply_patch "${patch}"
+done
 for name in "${MIRROR_PATCHES[@]}"; do apply_patch "${PATCH_DIR}/${name}"; done
 for patch in "${BT_PATCHES[@]}"; do apply_patch "${patch}"; done
 git -C "${TREE}" add -A

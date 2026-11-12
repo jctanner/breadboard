@@ -153,3 +153,18 @@ watch #9036's checklist. #9049 (in the merge queue) is the first one.
   seen today; those scenarios do not use readonly_repo; fix-authorization,
   fork-bash-routing and owners-auth pass). Suspect: emulator restart ~02:50Z.
   Needs its own investigation/bugfile.
+
+## Update 2026-11-11 (CC-20)
+
+- **#9053 MERGED** (#9040 closed): draft 14 fixed-upstream, patch 0013
+  droppable at next rebase.
+- **#8955 MERGED** (#8952 closed): draft 12 fixed-upstream, patch 0008
+  droppable at next rebase.
+- Batch of flake re-runs + 16 thread dispositions executed 11-10 evening
+  (details in session); #9050/#9051/#9056 all green since.
+- #9158: Wayne posted a second medium (rejection tests accept any non-zero
+  exit; only workflow channel exercised) on 11-11; bot re-raised
+  protected-path medium + scope-creep low. Doc fix for his first medium
+  pushed as 4198d2475 (registration prerequisite).
+- #9052: ready-for-merge removed to unblock review; no review dispatched
+  yet. All checks green.

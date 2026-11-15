@@ -6,22 +6,27 @@ the agent starts. Part of that command is chown -R sandbox:sandbox on .git:
   find <repo> -path '*/.git' -prune -o -not -type l -exec chmod a-w {} + &&
     chown -R sandbox:sandbox <repo>/.git && chmod -R u+w <repo>/.git
 
-The chown assumes the exec user is root. OpenShell's Kubernetes driver runs
-the sandbox container as a non-root UID (10001) with every capability
-dropped, and the sandbox image's sandbox user is a different UID (998). The
-chown fails with "Operation not permitted" on every file in .git, and the
-run fails:
+The chown assumes the exec user can hand .git to the image's sandbox user.
+OpenShell's Kubernetes driver runs the sandbox container as a non-root UID
+(10001) with every capability dropped, and the sandbox image's sandbox user
+is a different UID (998). The chown fails with "Operation not permitted" on
+.git, and the run fails:
 
   Error: read-only repo enforcement failed: exit code 1
 
 So every readonly_repo harness fails on that driver, including review.
-Nothing from the agent has run yet at that point. The Docker driver, which
-upstream CI uses, execs as root, so this does not show there.
+Nothing from the agent has run yet at that point. The Docker driver does
+not show the problem: there the exec identity is resolved from the image's
+declared USER - the image's own sandbox user - so the chown is a permitted
+self-chown, not a root privilege (OpenShell's sandbox boundary rejects
+uid 0).
 
 The chown now runs only when the exec user is root. A non-root exec user
 already owns the tree it extracted and can chmod it, so the chown would
-only fail. The command moves into readonlyRepoCommand, with tests for the
-non-root path and the root guard.
+only fail. (No OpenShell driver execs as root - the sandbox boundary
+rejects uid 0 - so the root guard is belt-and-braces for exec environments
+outside OpenShell.) The command moves into readonlyRepoCommand, with tests
+for the non-root path and the root guard.
 
 The workaround does not cover one limitation. A non-root exec user that
 owns the tree can chmod it back to writable, so on that driver read-only is
@@ -53,9 +58,6 @@ index 1b769df33..d5b965d3b 100644
  			printer.StepFail("Could not make repo read-only: " + err.Error())
  			return fmt.Errorf("Read-only repo enforcement failed: %w", err)
 @@ -6211,6 +6206,26 @@ func outputDirExcludeRel(hostRepositoryDir, outputBase string) (string, bool) {
- // excludeAgentWorkingDirs adds agent working directory patterns to
- // .git/info/exclude so they are invisible to git status and git add.
- // extra holds layout-specific patterns (e.g. host output/ when nested).
 +// readonlyRepoCommand returns the shell command that makes the target repo
 +// read-only while leaving .git/ writable, so git operations (index.lock,
 +// etc.) still work. -prune skips .git traversal entirely; -not -type l
@@ -76,6 +78,9 @@ index 1b769df33..d5b965d3b 100644
 +	)
 +}
 +
+ // excludeAgentWorkingDirs adds agent working directory patterns to
+ // .git/info/exclude so they are invisible to git status and git add.
+ // extra holds layout-specific patterns (e.g. host output/ when nested).
  func excludeAgentWorkingDirs(sandboxName, repoDir string, extra []string, printer *ui.Printer) error {
  	var lines []string
  	for _, pattern := range agentWorkingDirExcludes {

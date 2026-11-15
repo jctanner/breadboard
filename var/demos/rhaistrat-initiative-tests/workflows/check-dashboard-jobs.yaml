@@ -1,0 +1,60 @@
+# ====================================================================
+# Check: dashboard per-job image and relay project (plan Phase 0.5)
+# ====================================================================
+#
+# Submits two dashboard script jobs and checks them:
+#   1. regression: the strat-workflow selfcheck.sh dry run, with no new
+#      arguments, on pipeline-agent:latest and the dashboard's relay project;
+#   2. relay: scripts/relay-job-check.sh from the github.local mirror at this
+#      run's commit, on `check_image`, with relay_project and its workload
+#      key. It checks the pod uses its own credential (not the Deployment's
+#      Secret), the project variables, extra_env precedence, and makes one
+#      small claude call; the relay's telemetry must show it under
+#      `relay_project`.
+#
+# Called by: hand:
+#   markovd-cli runs create var-demos-rhaistrat-initiative-tests \
+#     --workflow check-dashboard-jobs \
+#     --secret-volume model-relay-admin:/etc/model-relay-admin --wait
+# Calls: scripts/check_dashboard_jobs.py (dashboard_script).
+# Needs: the model-relay-admin Secret (to read relay telemetry), the agent
+#   image `check_image` imported into k3s, and vars.yaml's workload key.
+# Writes: two dashboard jobs and their logs; no Jira change.
+# Spends: one claude call of a few tokens (job 2).
+# Output: the report as the fact `dashboard_check`.
+
+name: check-dashboard-jobs
+description: "Submit a regression dry-run job and a per-job relay project job, and check both"
+
+steps:
+
+  - name: submit_and_check
+    description: "Submit both jobs, wait for them, read their logs and the relay telemetry"
+    type: dashboard_script
+    params:
+      path: check_dashboard_jobs.py
+    register: check_run
+
+  - name: parse_report
+    description: "Keep the report as a fact"
+    type: set_fact
+    vars:
+      dashboard_check: "{{ check_run.stdout | from_json }}"
+
+  - name: summarize
+    description: "Print the outcome in the run log"
+    type: shell_exec
+    params:
+      # shell_exec runs only `command` (through bash); the text is in it.
+      command: |
+        cat <<'SUMMARY'
+        regression {{ dashboard_check.jobs.regression.status }}, relay {{ dashboard_check.jobs.relay.status }}, relay telemetry rows {{ dashboard_check.relay_telemetry | length }}, key in logs {{ dashboard_check.key_in_logs }}, ok={{ dashboard_check.ok }}
+        SUMMARY
+
+  - name: require_ok
+    description: "Fail the run unless both jobs passed and the call was recorded under the project"
+    type: report_gate
+    params:
+      env:
+        # One-expression templates render typed values; env needs a string.
+        REPORT: "{{ dashboard_check | to_json }}"

@@ -1,0 +1,25 @@
+# rhaistrat-initiative-tests: Markov directory workflow for testing
+# strat-creator PR #100's Initiative strategies, beside the RFE -> Feature
+# flow, between rfe-creator and epic-creator.
+#
+# Plan: .ledger/plans/initiative-strategy-test-plan.md
+# Findings: findings.md (this directory)
+#
+# markovd project: rhaistrat-initiative-tests, synced from the github.local
+# mirror admin/breadboard, branch initiative-tests
+# (scripts/publish-to-github-local.sh).
+#
+# One run at a time: every scenario resets the one shared Jira emulator, so
+# runs of this directory must never overlap.
+entrypoint: main
+namespace: ai-pipeline
+forks: 1
+
+# Vars whose values markov masks in events and logs. Every templated value,
+# step env included, is otherwise logged in full. jira_token is not listed:
+# its value is the emulator's public default "admin", and masking it would
+# blank every "admin" in the logs.
+secrets:
+  - relay_client_key
+  - relay_workload_key
+  - github_token

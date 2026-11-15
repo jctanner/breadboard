@@ -1,0 +1,20 @@
+# ====================================================================
+# main: entrypoint for rhaistrat-initiative-tests
+# ====================================================================
+#
+# Runs the phase of the plan that is currently built. Today that is the
+# Phase 0.3 emulator preflight; later phases add their own workflows, run
+# by name with --workflow, and this entrypoint will run the deterministic
+# Phase 2 suite.
+#
+# Called by: markovd-cli runs create rhaistrat-initiative-tests
+# Calls: preflight-emulator (RESETS THE JIRA EMULATOR).
+
+name: main
+description: "Run the currently built phase of the Initiative-strategy tests (Phase 0: emulator preflight)"
+
+steps:
+
+  - name: preflight
+    description: "Phase 0.3: probe the Jira emulator's capabilities"
+    workflow: preflight-emulator

@@ -1,0 +1,4 @@
+# Gate rules for rhaistrat-initiative-tests. Scenario gates (pass, gap and
+# expected-fail pins) are added with the Phase 2 scenarios; the Phase 0
+# preflight reports its gaps as data and has no gates.
+[]

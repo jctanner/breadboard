@@ -1,0 +1,18 @@
+# Step types for the GitHub emulator (github.local).
+#
+# github_script: one of this directory's scripts/ on the Markov runner, with
+# the github.local settings in its environment. The token is listed under
+# secrets in meta.yaml, so markov masks it in the run log. A step that sets
+# its own env replaces this one (markov merges only headers).
+
+github_script:
+  base: script_exec
+  description: "A Python script from this directory's scripts/, run on the Markov runner with the github.local settings"
+  params:
+    interpreter: python3
+    env:
+      GITHUB_BASE: "{{ github_base }}"
+      GITHUB_ORG: "{{ github_org }}"
+      GITHUB_USER: "{{ github_user }}"
+      GITHUB_TOKEN: "{{ github_token }}"
+      SOURCES: "{{ sources | to_json }}"

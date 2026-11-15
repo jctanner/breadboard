@@ -1,10 +1,21 @@
 #!/bin/bash
 # Build pipeline-agent image (job runner with Claude CLI)
+#
+# AGENT_IMAGE_TAG builds pipeline-agent:<tag> instead of :latest, leaving
+# :latest untouched (jobs choose an image with the job API's `image`). Pass
+# --build-arg CLAUDE_CODE_VERSION=<version> in DOCKER_BUILD_ARGS to pin the
+# Claude Code release.
 
 set -euo pipefail
 
 PROJECT_ROOT="${PROJECT_ROOT:-/vagrant}"
 PROJECT_ROOT="$(cd -- "${PROJECT_ROOT}" >/dev/null && pwd -P)"
+TAG="${AGENT_IMAGE_TAG:-latest}"
+if [[ ! "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
+  echo "ERROR: AGENT_IMAGE_TAG must be a valid image tag: $TAG"
+  exit 1
+fi
+IMAGE="pipeline-agent:${TAG}"
 
 # Use docker or podman
 if command -v docker &> /dev/null; then
@@ -51,16 +62,16 @@ if ! printf '%s\n' "$CA_CERT" | openssl x509 -out internal-ca.crt; then
 fi
 echo "  CA certificate extracted and validated successfully"
 
-${CONTAINER_CMD} build ${DOCKER_BUILD_ARGS:-} -f deploy/pipeline-agent/Dockerfile -t pipeline-agent:latest .
+${CONTAINER_CMD} build ${DOCKER_BUILD_ARGS:-} -f deploy/pipeline-agent/Dockerfile -t "${IMAGE}" .
 
 # Clean up extracted cert
 rm -f internal-ca.crt
 
 # Import into k3s (remove old image first so containerd doesn't skip the import)
-echo "  Removing old pipeline-agent image from k3s..."
-sudo k3s ctr images rm docker.io/library/pipeline-agent:latest localhost/pipeline-agent:latest 2>/dev/null || true
-echo "  Importing pipeline-agent image into k3s..."
-${CONTAINER_CMD} save pipeline-agent:latest | sudo k3s ctr images import -
-sudo k3s ctr images tag localhost/pipeline-agent:latest docker.io/library/pipeline-agent:latest 2>/dev/null || true
+echo "  Removing old ${IMAGE} image from k3s..."
+sudo k3s ctr images rm "docker.io/library/${IMAGE}" "localhost/${IMAGE}" 2>/dev/null || true
+echo "  Importing ${IMAGE} into k3s..."
+${CONTAINER_CMD} save "${IMAGE}" | sudo k3s ctr images import -
+sudo k3s ctr images tag "localhost/${IMAGE}" "docker.io/library/${IMAGE}" 2>/dev/null || true
 
-echo "✓ Successfully built and imported pipeline-agent:latest"
+echo "✓ Successfully built and imported ${IMAGE}"

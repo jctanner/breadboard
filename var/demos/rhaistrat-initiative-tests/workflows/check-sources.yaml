@@ -1,0 +1,59 @@
+# ====================================================================
+# Check: the code under test, from inside a job (plan Phase 1.6)
+# ====================================================================
+#
+# One dashboard script job (scripts/clone-check.sh, on the pristine-lane
+# image) that clones every branch import-sources pushed, checks each is its
+# pin (or one test patch on it), checks the Jira emulator answers, and runs
+# strat-creator's unit tests at pr-100 and epic-creator's at pr-40 and its
+# RHAISTRAT patch branch. epic-creator's four known P-23 failures are
+# deselected by name.
+#
+# Called by: hand, after import-sources:
+#   markovd-cli runs create var-demos-rhaistrat-initiative-tests \
+#     --workflow check-sources --wait
+# Calls: scripts/run_dashboard_job.py (dashboard_job).
+# Writes: one dashboard job and its log; no Jira or github.local change.
+# Spends: no model call.
+# Output: the job report as the fact `sources_check`.
+
+name: check-sources
+description: "Clone every imported branch inside a job, check its commit, and run the unit tests"
+
+steps:
+
+  - name: describe_job
+    description: "The clone-check job: script, arguments, image and model"
+    # set_fact evaluates each value as an expression: literals are quoted.
+    # The script reads the sources table from the vars.yaml in its own
+    # mirror clone, so it takes no arguments.
+    type: set_fact
+    vars:
+      job_path: "{{ 'var/demos/rhaistrat-initiative-tests/scripts/clone-check.sh' }}"
+      job_args: "{{ '[]' }}"
+      job_image: "{{ 'pipeline-agent:rhaistrat-initiative-tests-2.1.296' }}"
+      # The job makes no model call; the model only sets its environment.
+      job_model: "{{ 'claude-haiku-4-5@20251001' }}"
+      job_experiment: "{{ 'rhaistrat-initiative-tests/check-sources' }}"
+      # strat-creator's unit suite alone takes over ten minutes.
+      job_timeout_s: "{{ '5400' }}"
+      job_relay: "{{ false }}"
+
+  - name: run_job
+    description: "Submit the job and wait for its PASS/FAIL report"
+    type: dashboard_job
+    register: job_run
+
+  - name: parse_report
+    description: "Keep the job report as a fact"
+    type: set_fact
+    vars:
+      sources_check: "{{ job_run.stdout | from_json }}"
+
+  - name: require_ok
+    description: "Fail the run unless the job passed every check"
+    type: report_gate
+    params:
+      env:
+        # One-expression templates render typed values; env needs a string.
+        REPORT: "{{ sources_check | to_json }}"

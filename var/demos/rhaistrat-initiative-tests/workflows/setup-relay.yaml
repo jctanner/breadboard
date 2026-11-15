@@ -1,0 +1,63 @@
+# ====================================================================
+# Setup: Model Relay project for the tests' agents (plan Phase 0.4)
+# ====================================================================
+#
+# Creates the relay project `relay_project`, routed to the "Vertex strategy
+# evaluations" upstream account (`relay_upstream`), issues its client key,
+# and the exchange-only workload key Vertex-mode dashboard jobs use, checks
+# that key's token exchange, and makes one probe call. Run it once; it is
+# idempotent, and later runs reuse the keys in vars.yaml.
+#
+# Called by: hand, once:
+#   markovd-cli runs create var-demos-rhaistrat-initiative-tests \
+#     --workflow setup-relay \
+#     --secret-volume model-relay-admin:/etc/model-relay-admin --wait
+# Calls: scripts/setup_relay.py (relay_script).
+# Needs: the model-relay-admin Secret mounted at /etc/model-relay-admin (its
+#   admin-api-key authorises the relay's admin API).
+# Writes: the relay project and, when vars.yaml has none live, a client key
+#   and a workload key. A new key goes only to a mode-0640 file under
+#   /app/artifacts (relay_key_file, relay_workload_key_file); copy it into
+#   vars.yaml (relay_client_key[_id], relay_workload_key[_id]) and republish.
+#   No key is in a fact; key vars are listed under secrets in meta.yaml, so
+#   markov masks them where they reach step params (the step env).
+# Spends: one Messages call capped at 8 output tokens (the probe).
+# Output: the report, as the fact `relay_setup`, without the key.
+
+name: setup-relay
+description: "Create the tests' Model Relay project, issue its client key, and probe it"
+
+steps:
+
+  - name: setup_and_probe
+    description: "Create or check the project and key, then make one tiny Messages call"
+    type: relay_script
+    params:
+      path: setup_relay.py
+    register: setup_run
+
+  - name: parse_report
+    description: "Keep the report (no key in it) as a fact"
+    type: set_fact
+    vars:
+      relay_setup: "{{ setup_run.stdout | from_json }}"
+
+  - name: summarize
+    description: "Print the outcome in the run log"
+    type: shell_exec
+    params:
+      # shell_exec runs only `command` (through bash); the text is in it.
+      command: |
+        cat <<'SUMMARY'
+        relay project {{ relay_setup.project }} ({{ relay_setup.project_action }}), client key {{ relay_setup.client.key_id }} issued={{ relay_setup.client.issued }}, workload key {{ relay_setup.workload.key_id }} issued={{ relay_setup.workload.issued }}, probe {{ relay_setup.probe.model }}, telemetry rows {{ relay_setup.probe.telemetry_rows }}, ok={{ relay_setup.ok }}
+        SUMMARY
+
+  # setup_relay.py always exits 0, so a key issued before a later failure is
+  # still reported. This step is what fails the run.
+  - name: require_ok
+    description: "Fail the run unless every setup step and the probe succeeded"
+    type: report_gate
+    params:
+      env:
+        # One-expression templates render typed values; env needs a string.
+        REPORT: "{{ relay_setup | to_json }}"

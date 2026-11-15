@@ -1,0 +1,42 @@
+# ====================================================================
+# Import: the code under test into github.local (plan Phase 1.1-1.4)
+# ====================================================================
+#
+# Creates fullsend-ai/strat-creator, rfe-creator and epic-creator on
+# github.local and pushes the pinned refs in vars.yaml's `sources` table,
+# including the test-patch branches built from patches/. Idempotent: a
+# branch already at its commit is left alone. It never force-pushes: a
+# branch at a different commit fails the run.
+#
+# Called by: hand, once per change to `sources` or patches/:
+#   markovd-cli runs create var-demos-rhaistrat-initiative-tests \
+#     --workflow import-sources --wait
+# Calls: scripts/import_sources.py (github_script).
+# Writes: repositories and branches on github.local only. Reads github.com.
+# Output: the report, with every branch's commit, as the fact `sources_import`.
+
+name: import-sources
+description: "Push the pinned strat-creator, rfe-creator and epic-creator refs and test patches to github.local"
+
+steps:
+
+  - name: import
+    description: "Create the repositories and push each pinned or patched branch"
+    type: github_script
+    params:
+      path: import_sources.py
+    register: import_run
+
+  - name: parse_report
+    description: "Keep the report as a fact, with every branch's commit"
+    type: set_fact
+    vars:
+      sources_import: "{{ import_run.stdout | from_json }}"
+
+  - name: require_ok
+    description: "Fail the run if any repository or branch could not be imported"
+    type: report_gate
+    params:
+      env:
+        # One-expression templates render typed values; env needs a string.
+        REPORT: "{{ sources_import | to_json }}"

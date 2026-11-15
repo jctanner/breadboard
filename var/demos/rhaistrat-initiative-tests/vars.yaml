@@ -1,0 +1,153 @@
+# Run settings for rhaistrat-initiative-tests. Override any of them when
+# starting a run: markovd-cli runs create rhaistrat-initiative-tests --var key=value.
+#
+# Only the local Jira emulator is allowed. Every runner script calls
+# jiralib.require_emulator(), which refuses any other jira_base host.
+
+# --- Jira emulator -----------------------------------------------------------
+
+# Base URL the runner scripts and jira_api steps use. It must equal the
+# emulator's own BASE_URL (https://jira.local): attachment content URLs are
+# built from BASE_URL, and strat-creator sends credentials only to
+# JIRA_SERVER's origin (findings, first preflight). jira.local resolves
+# inside the cluster too.
+jira_base: https://jira.local
+# Emulator credentials (the emulator's seeded admin; not a real account).
+jira_user: admin
+jira_token: admin
+
+# --- Model Relay -------------------------------------------------------------
+
+# The tests' agents call Claude through this relay project, set up once by
+# workflows/setup-relay.yaml. It routes to the "Vertex strategy evaluations"
+# upstream account (Google service account, GCP project central-sdlc-ai-eng).
+relay_admin_url: https://relay.local/api/private/v1
+relay_api_url: https://relay-api.local
+relay_project: rhaistrat-initiative-tests
+relay_upstream: vertex-strat-evals
+# Client key for relay_project. setup-relay issues it on its first run and
+# writes it to relay_key_file; it is copied here by hand. Keeping it in this
+# file was approved by the user (2026-11-04): it works only against the local
+# relay. Issued by setup-relay run markov-run-4acd152e (2026-11-05), after the
+# first key was rotated for appearing in markovd run logs (finding P-25).
+relay_client_key: ""
+relay_client_key_id: ""
+# Exchange-only workload key for relay_project. Dashboard jobs get it with
+# relay_project (job API args); the job writes an external_account credential
+# for it (scripts/lib/job_setup.sh), so its Vertex traffic is billed to this
+# project. Issued by setup-relay run markov-run-dcb766d5 (2026-11-05).
+relay_workload_key: ""
+relay_workload_key_id: ""
+# The relay's token endpoint that workload keys are exchanged at.
+relay_token_url: http://model-relay.ai-pipeline.svc.cluster.local:8082/v1/token
+# Where setup-relay writes newly issued keys (mode 0640, group 1000).
+relay_key_file: /app/artifacts/rhaistrat-initiative-tests/relay/client-key.json
+relay_workload_key_file: /app/artifacts/rhaistrat-initiative-tests/relay/workload-key.json
+# Probe model; empty picks the smallest Claude model the key lists.
+relay_probe_model: ""
+
+# --- Dashboard jobs ------------------------------------------------------------
+
+# The dashboard's job API, reached from the Markov runner.
+dashboard_url: https://dashboard.local
+# The github.local mirror that script jobs clone this directory from, at the
+# run's own commit (markovd sets workflow_source_commit).
+mirror_repo: https://github.local/admin/breadboard
+# markovd sets this on every run (the mirror commit the run was synced at),
+# overriding this empty default. Declared here so sub-workflows such as
+# run-scenario, called from phase2, can see it.
+workflow_source_commit: ""
+# Image and model for workflows/check-dashboard-jobs.yaml's relay job.
+check_image: pipeline-agent:rhaistrat-initiative-tests
+check_model: claude-haiku-4-5@20251001
+
+# --- github.local and the code under test --------------------------------------
+
+github_base: https://github.local
+github_org: fullsend-ai
+# The GitHub emulator's seeded admin (not a real account); masked in logs.
+github_user: admin
+github_token: ghp_admin_default_token
+
+# What workflows/import-sources.yaml pushes to github.local. Each branch is a
+# pinned upstream commit, optionally with test patches from patches/ applied
+# (one topic per patch; see each patch's commit message). Pins are from the
+# Phase 0.1 table in findings.md.
+sources:
+  - name: strat-creator
+    upstream: https://github.com/fullsend-ai/strat-creator.git
+    refs:
+      # main, not under test.
+      - {branch: main, sha: d55c6473ddec3426baeb6fa05bcb2ff565158c91}
+      # PR #100 head and base: the pristine lane runs these unmodified.
+      - {branch: pr-100, sha: e4fca89e9f0a6b8f92fea83319c52cd9a163b7c6}
+      - {branch: pr-100-base, sha: 15b93ac0e5ddb842dbd5ab3bbb89d1b4229d1188}
+      # Compatibility lane: the same, without the Claude Code 2.1.296 pin.
+      - branch: test/initiative/pr-100/no-claude-version-pin
+        sha: e4fca89e9f0a6b8f92fea83319c52cd9a163b7c6
+        patches: [strat-creator/no-claude-version-pin.patch]
+      - branch: test/initiative/pr-100-base/no-claude-version-pin
+        sha: 15b93ac0e5ddb842dbd5ab3bbb89d1b4229d1188
+        patches: [strat-creator/no-claude-version-pin.patch]
+  - name: rfe-creator
+    upstream: https://github.com/fullsend-ai/rfe-creator.git
+    refs:
+      - {branch: main, sha: a1b246e5bef9269efc31aa12081cd9669be31183}
+  # The Initiative rubric and scorer agent rfe-creator's bootstrap vendors
+  # (types/initiative/type.yaml pipeline.rubric.ref); M5 points
+  # ASSESS_RFE_REPO/ASSESS_RFE_REF here instead of github.com.
+  - name: assess-rfe
+    upstream: https://github.com/fullsend-ai/assess-rfe.git
+    refs:
+      - {branch: rubric-pin, sha: d8391ae379fba0497164550e3a33495bc2007aa2}
+  - name: epic-creator
+    upstream: https://github.com/fullsend-ai/epic-creator.git
+    refs:
+      - {branch: main, sha: 79b711d99285c0a1825110b39f9f40c1a4f47e46}
+      # PR #40 head and base.
+      - {branch: pr-40, sha: 424bffd790afa96a91244654a59f4c3d11800307}
+      - {branch: pr-40-base, sha: 965d368cfe20073ef82557e4c3c3697529619514}
+      # PR #40 with the Initiative workload bound to RHAISTRAT (P-12).
+      - branch: test/initiative/pr-40/initiatives-in-rhaistrat
+        sha: 424bffd790afa96a91244654a59f4c3d11800307
+        patches: [epic-creator/initiatives-in-rhaistrat.patch]
+
+# --- Phase 2 scenarios -----------------------------------------------------------
+
+# Defaults for workflows/run-scenario.yaml; override with --var.
+scenario: D7-reg
+strat_branch: pr-100
+
+# What workflows/phase2.yaml runs, in order. The pristine lane only
+# (pr-100); D4 runs pr-100-base inside its own job.
+phase2_scenarios:
+  - {scenario: D7-reg, branch: pr-100}
+  - {scenario: D11, branch: pr-100}
+  - {scenario: D7-run, branch: pr-100}
+  - {scenario: D2, branch: pr-100}
+  - {scenario: D5, branch: pr-100}
+  - {scenario: D9, branch: pr-100}
+  - {scenario: R1, branch: pr-100}
+  - {scenario: R2, branch: pr-100}
+  - {scenario: D3, branch: pr-100}
+  - {scenario: D4, branch: pr-100}
+  - {scenario: D5s, branch: pr-100}
+  - {scenario: D6, branch: pr-100}
+  - {scenario: D8, branch: pr-100}
+  - {scenario: D10, branch: pr-100}
+  - {scenario: D10b, branch: pr-100}
+
+# --- Phase 3 model scenarios ------------------------------------------------------
+
+# Defaults for workflows/run-model-scenario.yaml; override with --var.
+# model_agent=stub rehearses a model scenario without a model call.
+lane: pristine
+model_agent: stub
+
+# Where a model scenario's Jira starts (workflows/run-model-scenario.yaml):
+# "reset", or the name of an emulator snapshot to restore (M6, M7 start from
+# the M4 fixture snapshot that the FX gate makes).
+start_from: reset
+# A label to snapshot Jira under after the scenario passes ("" for none);
+# FX uses it to make the M6/M7 starting point.
+snapshot_after: ""

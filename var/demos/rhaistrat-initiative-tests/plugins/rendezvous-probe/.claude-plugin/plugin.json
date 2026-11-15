@@ -1,0 +1,6 @@
+{
+  "name": "rendezvous-probe",
+  "version": "0.1.0",
+  "description": "Test plugin for Breadboard's rhaistrat-initiative-tests: one Workflow whose step agent runs a harmless command shaped like strat-creator's push, so the rendezvous hook can be checked inside Workflow step agents.",
+  "license": "Apache-2.0"
+}

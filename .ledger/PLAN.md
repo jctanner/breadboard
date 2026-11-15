@@ -2,6 +2,10 @@
 
 ## Migration retrospective
 
+- [October 30 observability follow-up](tasks/done/strat-retrospective-progress-followup.md):
+  progress-adapter effort, private protocol limits, human review findings and
+  bounded replay/local validation incorporated; stale PR93 status reconciled.
+
 - [Bash to Claude dynamic workflows](notes/strat-workflow-migration-lessons.md):
   draft covering added implementation and validation work, JavaScript/runtime
   semantics, observed source edits and relaunches, recovery/freshness, live
@@ -24,6 +28,13 @@
 - [CC-61: PR #8 manual merge preparation](tasks/done/cc61-pr8.md): isolated
   fallback [PR #10](https://github.com/jctanner/breadboard/pull/10) is ready for manual merge after reviewed fixes and passing W530 strict conformance.
   Nonblocking [conformance evidence automation](bugs/open/conformance-evidence-automation.md) remains a follow-up.
+
+- [First post-cutover scheduled runs](tasks/done/strat-post-cutover-monitoring-20261030.md):
+  October 30 midnight and 6 AM jobs both passed (8m07s / 7m45s), including
+  dashboards. Both correctly skipped the one remaining already-approved RFE;
+  no inference agent or locks, data repo unchanged. Fullsend remains enabled;
+  next run noon New York. Existing reserved Vertex-name warning reproduced;
+  future provider migration is tracked. Evidence archive verified 50 files.
 
 - [Fullsend v0.52.0 patch rebase](tasks/current/fullsend-v052-patch-rebase.md):
   both checkouts fast-forwarded (fullsend 2,616 and agents 620 commits);
@@ -60,6 +71,56 @@
   Content inspection finds valid metadata and retained SME text, but three
   strategies have reviewer dissent and the coexistence G4 has a concrete
   [wording inconsistency](bugs/open/strat-coexistence-webhook-criterion-wording.md).
+
+- [PR8913 review-thread resolution](tasks/done/fullsend-8913-resolve-review-threads.md):
+  credentials refreshed;15 addressed threads resolved and full readback
+  verified.7scope objections and1new human finding remain open. No replies.
+  [New status-cache capacity bug](bugs/open/fullsend-status-cache-capacity-clears-history.md)
+  concerns changed status entries at1024keys, separate from fixed task cache.
+
+- [PR8913 Unicode and reconciler extraction](tasks/done/fullsend-8913-unicode-and-reconciler.md):
+  strip bidi/invisible/tag controls with shared Unicode/literal normalization;
+  raw+normalized pattern scanning protects composition and nil-callback cases.
+  Dedicated bounded reconciler owns lifecycle/dedup without renderer I/O;
+  raw callbacks/capture/accounting preserved. Race193.430s/93.6%, CLI/lint/
+  replay and Opus5.5 review passed; final changed lines100%, test/doc nits fixed.
+  Signed-offc58eb771f pushed; exact fork/PR head verified, component clean.
+
+- [PR8913 cache and sparse task review](tasks/done/fullsend-8913-cache-and-task-snapshots.md):
+  remove clear-all flooding; preserve bounded task controls separately,
+  retire obsolete/terminal agents, admit rows within documented budgets.
+  Preserve omitted task tool/summary fields, explicit clears and pause/resume.
+  1000+500 agents over20 snapshots now1500 lines versus30000; race/lint/replay
+  and Opus5.5 review pass, changed lines100%. Signed-off4d59d32e2 pushed;
+  exact fork/PR head verified, no replies/thread resolution/merge/deployment.
+
+- [PR8913 rebase and late-run ordering](tasks/done/fullsend-8913-rebase-and-late-runs.md):
+  rebased onto upstream/main25811c9a8 (gateway review config), all6 patches
+  range-diff identical. Reject superseded frames before identity/display
+  mutation; preserve anonymous watermark and hash-safe visibility guards.
+  Runtime/CLI race, lint/replay and final Opus5.5 review passed; optional
+  hash-only hardening covered by focused race, final changed lines100%.
+  Signed-off0540ac169 pushed with exact-old-head lease; remote/PR verified.
+
+- [PR8913 fege redaction ordering](tasks/done/fullsend-8913-fege-progress-redaction.md):
+  raw/normalized secret redaction before bounding, normalized literal aliases
+  for progress only, whole-field suppression on conflicting masked spans.
+  Runtime race93.4%, focused CLI/race, patch93.18%, lint/replay and final
+  Opus5.5 review pass. Signed-off51095294f pushed; exact remote/PR head verified.
+
+- [PR8913 sparse-state and allocation review](tasks/done/fullsend-8913-sparse-state-and-cache-allocations.md):
+  producer metadata survives sparse updates before deriving display state;
+  bounded text owns proportional storage. Red regressions reproduced both;
+  runtime race93.4%, changed executable lines100%, CLI/lint/replay passed.
+  Opus5.5 reviewed; quota-queue finding repaired/tested. Signed-offa812bfcea
+  pushed and exact remote/PR head verified; broader scope retained.
+
+- [PR8913 producer state and docs review](tasks/done/fullsend-8913-producer-states-and-docs.md):
+  queue/retry/skip derived from actual producer fields, attempts/reasons shown,
+  stale quota-wait snapshots rejected; detailed docs moved to Claude runtime.
+  Runtime race93.4%, CLI/race/lint/replay and Opus5.5 review completed;
+  final low findings corrected/tested. Signed-off34fc739f6 pushed and exact
+  remote/PR head verified; replay example refreshed.
 
 - [PR8913 waynesun09 review](tasks/done/fullsend-8913-waynesun-review.md):
   index-based identity and private-protocol labeling fixed; race/lint/replay
@@ -816,6 +877,16 @@
   LeetCode-style trainer for Claude workflow scripts at `dojo.local`, with a live
   Claude shell on a Model Relay key; real Workflow runs verified 2026-10-26.
 
+- **Done (2026-11-06):** [Initiative-strategy testing](plans/initiative-strategy-test-plan.md):
+  strat-creator PR #100's Initiative type between rfe-creator and epic-creator (main and
+  PR #40), run against the Jira emulator from Markov workflows, with all three repos in
+  github.local (`fullsend-ai/*`) and inference on the
+  relay project `rhaistrat-initiative-tests` (`vertex-strat-evals`). Works and doesn't
+  interfere with Features; blocking defect P-15.
+  [Task](tasks/done/initiative-strategy-markov-flow-test.md);
+  [report](../var/demos/rhaistrat-initiative-tests/report.md);
+  [findings](../var/demos/rhaistrat-initiative-tests/findings.md).
+
 - **Proposed (awaiting review):** [Testing the strat-creator Claude Workflow](plans/strat-workflow-eval-plan.md).
   Smoke and full tiers for PR #83's Workflow, run as dashboard jobs through
   Model Relay (haiku-5-5 to wire up, opus-4-6 for results), with per-test
@@ -1014,7 +1085,9 @@ Other existing work remains under `plans/`, `tasks/`, `bugs/`, and `decisions/`.
 
 - [CI trust and stderr isolation](tasks/done/strat-ci-trust-and-stderr.md): complete;3343f23 pushed,792 tests passed, both future CI pins published.
 
-- [Use Fullsend's built-in Vertex provider](tasks/pending/strat-use-builtin-vertex-provider.md): verify credential refresh parity and remove the deprecated reserved profile import.
+- [Use Fullsend's built-in Vertex provider (AISDLC-541)](https://redhat.atlassian.net/browse/AISDLC-541):
+  active tracking transferred to Jira per owner; verify credential refresh
+  parity and remove conflicting reserved definitions. [Historical local record](tasks/done/strat-use-builtin-vertex-provider.md).
 
 - [Bash injection scanner false positives](tasks/pending/fullsend-bash-injection-scan-false-positives.md): refine environment-enumeration matching; eight ordinary Bash expressions currently trigger warnings.
 

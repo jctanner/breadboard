@@ -1,0 +1,54 @@
+# Step types for the Breadboard dashboard's job API.
+#
+# dashboard_script: one of this directory's scripts/ on the Markov runner,
+# with the dashboard and relay settings in its environment. Jobs it submits
+# run in their own pods; the script only submits, waits and checks.
+# The relay workload key reaches it as step env; meta.yaml lists it under
+# secrets, so markov masks it in the run log. A step that sets its own env
+# replaces this one (markov merges only headers), so steps set none.
+
+dashboard_script:
+  base: script_exec
+  description: "A Python script from this directory's scripts/ that drives the dashboard job API"
+  params:
+    interpreter: python3
+    env:
+      DASHBOARD_URL: "{{ dashboard_url }}"
+      RELAY_ADMIN_URL: "{{ relay_admin_url }}"
+      RELAY_PROJECT: "{{ relay_project }}"
+      RELAY_WORKLOAD_KEY: "{{ relay_workload_key }}"
+      RELAY_ADMIN_KEY_FILE: /etc/model-relay-admin/admin-api-key
+      MIRROR_REPO: "{{ mirror_repo }}"
+      MIRROR_COMMIT: "{{ workflow_source_commit }}"
+      CHECK_IMAGE: "{{ check_image }}"
+      CHECK_MODEL: "{{ check_model }}"
+
+# dashboard_job: submit one script job from the github.local mirror at this
+# run's commit and wait for it (scripts/run_dashboard_job.py). Set the job's
+# facts with a set_fact step just before: job_path, job_args (a list of
+# strings), job_image ("" for the dashboard default), job_model,
+# job_experiment, job_timeout_s and job_relay (true: bill the job's model
+# calls to relay_project with its workload key, which meta.yaml masks).
+# set_fact evaluates each value as an
+# expression, so literals are written "{{ 'literal' }}", and facts are typed
+# ("[]" is a list, "5400" a number): env values that are not plain strings
+# go through to_json, since script_exec env must be strings.
+dashboard_job:
+  base: script_exec
+  description: "Submit one dashboard script job and wait for its PASS/FAIL report"
+  params:
+    interpreter: python3
+    path: run_dashboard_job.py
+    env:
+      DASHBOARD_URL: "{{ dashboard_url }}"
+      MIRROR_REPO: "{{ mirror_repo }}"
+      MIRROR_COMMIT: "{{ workflow_source_commit }}"
+      JOB_PATH: "{{ job_path }}"
+      JOB_ARGS: "{{ job_args | to_json }}"
+      JOB_IMAGE: "{{ job_image }}"
+      JOB_MODEL: "{{ job_model }}"
+      JOB_EXPERIMENT: "{{ job_experiment }}"
+      JOB_TIMEOUT_S: "{{ job_timeout_s | to_json }}"
+      JOB_RELAY: "{{ job_relay | to_json }}"
+      RELAY_PROJECT: "{{ relay_project }}"
+      RELAY_WORKLOAD_KEY: "{{ relay_workload_key }}"

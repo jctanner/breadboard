@@ -49,3 +49,11 @@ rate. The generated coexistence wording issue remains separately tracked.
 Restore legacy by deleting only schedule 4222905's STRAT_EXECUTOR variable,
 then GET/configuration-readback verifies inherited legacy. This is a documented
 fallback, not an instruction to undo this permanent cutover tonight.
+
+## First scheduled follow-up
+
+The October 30 midnight and 6 AM pipelines both passed, correctly skipping
+the remaining already-approved RFE before inference. No work was acquired;
+the data repository is unchanged, dashboards passed and fullsend remains
+selected. These are idle-path observations, not additional processing batches.
+[Monitoring evidence](strat-post-cutover-monitoring-20261030.md).

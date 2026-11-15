@@ -285,9 +285,19 @@ spec:
         # artifacts (Markov's write_file).
         - name: MARKOVD_JOB_VOLUMES
           value: "pipeline-artifacts:/app/artifacts"
+        # Project syncs clone from github.com and from the GitHub emulator
+        # (github.local), whose certificate is signed by the internal CA. Go
+        # adds every certificate in these directories to its default bundle
+        # (/etc/ssl/certs/ca-certificates.crt). Unlike SSL_CERT_FILE, this
+        # keeps the public roots.
+        - name: SSL_CERT_DIR
+          value: "/etc/ssl/certs:/etc/breadboard-ca"
         volumeMounts:
         - name: markovd-data
           mountPath: /data
+        - name: breadboard-ca
+          mountPath: /etc/breadboard-ca
+          readOnly: true
         resources:
           requests:
             memory: "128Mi"
@@ -334,6 +344,9 @@ spec:
       - name: markovd-data
         persistentVolumeClaim:
           claimName: markovd-data
+      - name: breadboard-ca
+        configMap:
+          name: internal-ca-cert
       - name: nginx-config
         configMap:
           name: markovd-nginx-config

@@ -1,0 +1,76 @@
+# ====================================================================
+# Phase 2 suite: every deterministic scenario, twice (no model)
+# ====================================================================
+#
+# Runs workflows/run-scenario.yaml for each entry of `phase2_scenarios`,
+# one at a time (every scenario resets the one shared Jira emulator), in two
+# full passes, so each scenario passes twice from its own reset (plan,
+# Breakpoint C). A failed scenario is recorded and the suite carries on; the
+# last step fails the run if any scenario failed in either pass.
+#
+# Called by: hand:
+#   markovd-cli runs create var-demos-rhaistrat-initiative-tests \
+#     --workflow phase2 --wait
+# Calls: run-scenario (once per scenario per pass), scripts/suite_gate.py.
+# Writes: RESETS THE JIRA EMULATOR before every scenario; dashboard jobs.
+# Spends: no model call.
+
+name: phase2
+description: "Run every Phase 2 scenario twice, each from its own Jira reset, and gate on all passing"
+
+steps:
+
+  - name: pass1
+    description: "Pass 1: every scenario once"
+    # for_each takes the list var by name, not a template.
+    for_each: "phase2_scenarios"
+    as: entry
+    # One at a time: every scenario resets the shared Jira emulator.
+    concurrency: 1
+    workflow: run-scenario
+    vars:
+      scenario: "{{ entry.scenario }}"
+      strat_branch: "{{ entry.branch }}"
+    ignore_errors: true
+    register: pass1
+
+  - name: pass2
+    description: "Pass 2: every scenario again, each from its own reset"
+    # for_each takes the list var by name, not a template.
+    for_each: "phase2_scenarios"
+    as: entry
+    # One at a time: every scenario resets the shared Jira emulator.
+    concurrency: 1
+    workflow: run-scenario
+    vars:
+      scenario: "{{ entry.scenario }}"
+      strat_branch: "{{ entry.branch }}"
+    ignore_errors: true
+    register: pass2
+
+  # The registered loop results hold every job's full report: far too big
+  # for a process environment (fork/exec: argument list too long), so they
+  # go to files and the gate reads those.
+  - name: save_pass1
+    description: "Write pass 1's results to a file for the gate"
+    type: write_file
+    params:
+      path: "/tmp/phase2-{{ markov_run_id }}/pass1.json"
+      content: "{{ pass1 | to_json }}"
+
+  - name: save_pass2
+    description: "Write pass 2's results to a file for the gate"
+    type: write_file
+    params:
+      path: "/tmp/phase2-{{ markov_run_id }}/pass2.json"
+      content: "{{ pass2 | to_json }}"
+
+  - name: require_all
+    description: "Fail the run unless every scenario passed in both passes"
+    type: script_exec
+    params:
+      interpreter: python3
+      path: suite_gate.py
+      env:
+        PASS1_FILE: "/tmp/phase2-{{ markov_run_id }}/pass1.json"
+        PASS2_FILE: "/tmp/phase2-{{ markov_run_id }}/pass2.json"

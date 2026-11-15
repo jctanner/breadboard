@@ -76,7 +76,10 @@ echo "============================================================"
 echo
 
 echo "=== Environment ==="
-env | sort
+# Values of variables whose names look secret are masked: the job log is
+# shared, and the job's Jira token and relay workload key are in this
+# environment.
+env | sort | sed -E 's/^([^=]*(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)[^=]*)=.+$/\1=<masked>/'
 echo "=== End environment ==="
 echo
 
@@ -84,6 +87,7 @@ echo
 source /app/scripts/lib/job_setup.sh
 
 job_setup_ca
+job_setup_relay_credentials
 job_setup_claude_settings
 job_setup_mlflow
 job_setup_shared_links

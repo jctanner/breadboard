@@ -1,0 +1,1016 @@
+From ab1e8b024df5036f69c5a6fec58096cc20eaf5fd Mon Sep 17 00:00:00 2001
+From: jctanner <tanner.jc@gmail.com>
+Date: Thu, 5 Nov 2026 07:27:42 -0500
+Subject: [PATCH] Test patch: bind the Initiative workload to RHAISTRAT
+
+rfe-creator moved Initiatives from RHOAIENG to RHAISTRAT on 2026-10-28
+(AISDLC-461), and strat-creator PR #100 reads them there. PR #40's
+rhai-initiative workload still binds RHOAIENG, so it never finds an
+Initiative the other two produce, and its id_pattern rejects every
+RHAISTRAT key.
+
+Local test branch for Breadboard's rhaistrat-initiative-tests (github.local
+only). Workload tests move their Initiative fixtures to RHAISTRAT; the
+wrong-key cases keep an RHOAIENG key, which the workload must now reject.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...01-descriptor-driven-planning-workloads.md |   2 +-
+ docs/workload-intake.md                       |   4 +-
+ docs/workload-pipeline.md                     |   4 +-
+ docs/workload-submission.md                   |   8 +-
+ tests/test_workload_intake.py                 | 100 ++++++------
+ tests/test_workload_pipeline.py               |  64 ++++----
+ tests/test_workload_submit.py                 | 142 +++++++++---------
+ workloads/rhai-initiative.yaml                |   4 +-
+ 8 files changed, 166 insertions(+), 162 deletions(-)
+
+diff --git a/docs/ADRs/0001-descriptor-driven-planning-workloads.md b/docs/ADRs/0001-descriptor-driven-planning-workloads.md
+index 2eb2481..8c9b1de 100644
+--- a/docs/ADRs/0001-descriptor-driven-planning-workloads.md
++++ b/docs/ADRs/0001-descriptor-driven-planning-workloads.md
+@@ -40,7 +40,7 @@ descriptor and registry; the Initiative descriptor is on
+ Approval is signaled by the same `strat-creator-human-sign-off` and
+ `strat-creator-rubric-pass` labels for both paths. RFE strategies use a
+ per-issue `{key}-strategy.md` attachment with description fallback.
+-Initiative strategies use only the newest `RHOAIENG-NNNN-strategy.md`
++Initiative strategies use only the newest `RHAISTRAT-NNNN-strategy.md`
+ attachment; the description remains the Initiative's own text, and a missing
+ attachment means skip. These corrections are confirmed in
+ [AISDLC-61 comment 18872381](https://redhat.atlassian.net/browse/AISDLC-61?focusedCommentId=18872381).
+diff --git a/docs/workload-intake.md b/docs/workload-intake.md
+index 7e5e34d..2293355 100644
+--- a/docs/workload-intake.md
++++ b/docs/workload-intake.md
+@@ -22,10 +22,10 @@ for read operations. Do not put their values in files or command history.
+ 
+ ```bash
+ python3 scripts/fetch_strategy.py fetch \
+-  'project = RHOAIENG AND issuetype = Initiative AND labels = strat-creator-rubric-pass AND labels = strat-creator-human-sign-off AND labels != epic-creator-auto-decomposed' \
++  'project = RHAISTRAT AND issuetype = Initiative AND labels = strat-creator-rubric-pass AND labels = strat-creator-human-sign-off AND labels != epic-creator-auto-decomposed' \
+   --workload rhai-initiative --skip-if-processed --ids-file tmp/initiative-ids.txt
+ 
+-python3 scripts/fetch_strategy.py fetch-one RHOAIENG-9001 \
++python3 scripts/fetch_strategy.py fetch-one RHAISTRAT-9001 \
+   --workload rhai-initiative
+ ```
+ 
+diff --git a/docs/workload-pipeline.md b/docs/workload-pipeline.md
+index cfd3d93..27722b5 100644
+--- a/docs/workload-pipeline.md
++++ b/docs/workload-pipeline.md
+@@ -3,7 +3,7 @@
+ Workload selection now follows a local run through FETCH, DECOMPOSE, REVIEW,
+ REVISE and REPORT. Both shipped descriptors use the existing RHAI decisions:
+ `rhaistrat-strategy` accepts legacy strategies and `rhai-initiative` accepts
+-approved RHOAIENG Initiative attachments. The architecture is still
++approved RHAISTRAT Initiative attachments. The architecture is still
+ [Proposed](ADRs/0001-descriptor-driven-planning-workloads.md).
+ 
+ ## Where strategies and policies live
+@@ -53,7 +53,7 @@ enum. Rejected writes must be corrected before the worker marks its phase done.
+ In an agent environment that exposes the existing skill:
+ 
+ ```text
+-/epic-decompose RHOAIENG-9001 --workload rhai-initiative --headless
++/epic-decompose RHAISTRAT-9001 --workload rhai-initiative --headless
+ ```
+ 
+ The key above is illustrative. Use a real approved Initiative with both
+diff --git a/docs/workload-submission.md b/docs/workload-submission.md
+index 98fb042..13951e4 100644
+--- a/docs/workload-submission.md
++++ b/docs/workload-submission.md
+@@ -3,8 +3,8 @@
+ `submit.py --workload ID` submits reviewed, typed artifacts using the selected
+ workload's destination and relationship policy. Both shipped descriptors create
+ RHAI Epics under the original source issue, use Blocks dependency links, and retain
+-the existing RHAI labels. Initiative submission keeps the
+-RHOAIENG source key; it does not create a RHAISTRAT clone.
++the existing RHAI labels. Initiative submission parents the Epics on the
++Initiative itself; it does not create a RHAISTRAT Feature clone.
+ 
+ The planning skill still ends at REPORT. Submission is a separate explicit step;
+ production Fullsend configuration and model quality evaluation remain outstanding.
+@@ -21,8 +21,8 @@ Use the existing Jira environment variables through your normal credential setup
+ The dry run requires no credentials, makes no network calls, and writes no journal:
+ 
+ ```bash
+-python3 scripts/submit.py --workload rhai-initiative --dry-run RHOAIENG-9001
+-python3 scripts/submit.py --workload rhai-initiative RHOAIENG-9001
++python3 scripts/submit.py --workload rhai-initiative --dry-run RHAISTRAT-9001
++python3 scripts/submit.py --workload rhai-initiative RHAISTRAT-9001
+ 
+ # Alternate artifact root, or all sources belonging to the selected workload:
+ python3 scripts/submit.py --workload rhai-initiative --artifacts-dir artifacts --all --dry-run
+diff --git a/tests/test_workload_intake.py b/tests/test_workload_intake.py
+index b17d1e4..823b5eb 100644
+--- a/tests/test_workload_intake.py
++++ b/tests/test_workload_intake.py
+@@ -25,7 +25,7 @@ def registry_module():
+     return importlib.import_module("workload")
+ 
+ 
+-def issue(key="RHOAIENG-9001", project="RHOAIENG", issue_type="Initiative"):
++def issue(key="RHAISTRAT-9001", project="RHAISTRAT", issue_type="Initiative"):
+     return {"key": key, "fields": {
+         "project": {"key": project}, "issuetype": {"name": issue_type},
+         "summary": "Synthetic Initiative", "description": "Initiative text, not strategy",
+@@ -58,10 +58,10 @@ def test_resolves_initiative_by_tracker_binding():
+ 
+ 
+ @pytest.mark.parametrize("project,issue_type,key", [
+-    ("OTHER", "Initiative", "RHOAIENG-9001"),
+-    ("RHOAIENG", "Epic", "RHOAIENG-9001"),
+-    ("RHOAIENG", "Initiative", "RHAISTRAT-9001"),
+-    ("RHOAIENG", "Initiative", "../RHOAIENG-9001"),
++    ("OTHER", "Initiative", "RHAISTRAT-9001"),
++    ("RHAISTRAT", "Epic", "RHAISTRAT-9001"),
++    ("RHAISTRAT", "Initiative", "RHOAIENG-9001"),
++    ("RHAISTRAT", "Initiative", "../RHAISTRAT-9001"),
+ ])
+ def test_rejects_unknown_or_conflicting_tracker_identity(project, issue_type, key):
+     module = registry_module()
+@@ -131,10 +131,10 @@ def test_initiative_uses_newest_exact_key_attachment(tmp_path, newest, older):
+     data = issue()
+     data["fields"]["attachment"][0]["created"] = newest
+     data["fields"]["attachment"] += [
+-        {"id": "9002", "filename": "RHOAIENG-9001-strategy.md",
++        {"id": "9002", "filename": "RHAISTRAT-9001-strategy.md",
+          "content": "https://jira.example.com/att/old", "size": 20,
+          "created": older},
+-        {"id": "9003", "filename": "RHOAIENG-9002-strategy.md",
++        {"id": "9003", "filename": "RHAISTRAT-9002-strategy.md",
+          "content": "https://jira.example.com/att/wrong", "size": 20,
+          "created": "2026-10-13T12:00:00Z"},
+     ]
+@@ -150,11 +150,11 @@ def test_initiative_uses_newest_exact_key_attachment(tmp_path, newest, older):
+     fm, body = artifact_utils.read_frontmatter_validated(path, "strat-task")
+     assert "Approved synthetic strategy" in body
+     assert "Initiative text" not in body
+-    assert fm["strat_id"] == "RHOAIENG-9001"
++    assert fm["strat_id"] == "RHAISTRAT-9001"
+     assert fm["workload_id"] == "rhai-initiative"
+     assert fm["workload_version"] == 1
+-    assert fm["source_key"] == "RHOAIENG-9001"
+-    assert fm["source_project"] == "RHOAIENG"
++    assert fm["source_key"] == "RHAISTRAT-9001"
++    assert fm["source_project"] == "RHAISTRAT"
+     assert fm["source_issue_type"] == "Initiative"
+     assert fm["source_revision"] == "2026-10-13T10:00:00Z"
+     assert fm["attachment_id"] == "9001"
+@@ -198,27 +198,27 @@ def test_batch_does_not_skip_initiative_with_handmade_epics(tmp_path, monkeypatc
+     monkeypatch.chdir(tmp_path)
+     data = issue()
+     data["fields"]["issuelinks"] = [{"type": {"name": "Incorporates"},
+-                                      "outwardIssue": {"key": "RHOAIENG-9002"}}]
+-    processed = issue("RHOAIENG-9003")
++                                      "outwardIssue": {"key": "RHAISTRAT-9002"}}]
++    processed = issue("RHAISTRAT-9003")
+     processed["fields"]["labels"].append("epic-creator-auto-decomposed")
+-    missing = issue("RHOAIENG-9004")
++    missing = issue("RHAISTRAT-9004")
+     missing["fields"]["attachment"] = []
+     with patch("fetch_strategy.require_env", return_value=("https://jira.example.com", "u", "t")), \
+          patch("fetch_strategy.verify_jira_auth"), \
+          patch("fetch_strategy._search_issues", return_value=[data, processed, missing]), \
+          patch("fetch_strategy.download_attachment", return_value=b"# Approved strategy"), \
+          patch("fetch_strategy._has_existing_epics", side_effect=AssertionError("No child-Epic query for Initiatives")):
+-        fetch_strategy.cmd_fetch(["project = RHOAIENG", "--ids-file", "ids.txt",
++        fetch_strategy.cmd_fetch(["project = RHAISTRAT", "--ids-file", "ids.txt",
+                                   "--workload", "rhai-initiative", "--skip-if-has-epics"])
+-    assert Path("ids.txt").read_text() == "RHOAIENG-9001\n"
+-    assert not Path("artifacts/strat-tasks/RHOAIENG-9003.md").exists()
+-    assert not Path("artifacts/strat-tasks/RHOAIENG-9004.md").exists()
++    assert Path("ids.txt").read_text() == "RHAISTRAT-9001\n"
++    assert not Path("artifacts/strat-tasks/RHAISTRAT-9003.md").exists()
++    assert not Path("artifacts/strat-tasks/RHAISTRAT-9004.md").exists()
+ 
+ 
+ @pytest.mark.parametrize("failure", ["download", "timestamp", "frontmatter", "utf8", "empty"])
+ def test_batch_keeps_good_sources_around_a_bad_attachment(tmp_path, monkeypatch, capsys, failure):
+     monkeypatch.chdir(tmp_path)
+-    bad = issue("RHOAIENG-9002")
++    bad = issue("RHAISTRAT-9002")
+     if failure == "timestamp":
+         bad["fields"]["attachment"][0]["created"] = "not-a-timestamp"
+ 
+@@ -233,20 +233,20 @@ def test_batch_keeps_good_sources_around_a_bad_attachment(tmp_path, monkeypatch,
+     bad["fields"]["attachment"][0]["content"] = "https://jira.example.com/att/bad"
+     with patch("fetch_strategy.require_env", return_value=("https://jira.example.com", "u", "t")), \
+          patch("fetch_strategy.verify_jira_auth"), \
+-         patch("fetch_strategy._search_issues", return_value=[issue(), bad, issue("RHOAIENG-9003")]), \
++         patch("fetch_strategy._search_issues", return_value=[issue(), bad, issue("RHAISTRAT-9003")]), \
+          patch("fetch_strategy.download_attachment", side_effect=download):
+-        fetch_strategy.cmd_fetch(["project = RHOAIENG", "--ids-file", "ids.txt",
++        fetch_strategy.cmd_fetch(["project = RHAISTRAT", "--ids-file", "ids.txt",
+                                   "--workload", "rhai-initiative"])
+ 
+-    assert Path("ids.txt").read_text() == "RHOAIENG-9001\nRHOAIENG-9003\n"
+-    assert not Path("artifacts/strat-tasks/RHOAIENG-9002.md").exists()
+-    for key in ("RHOAIENG-9001", "RHOAIENG-9003"):
++    assert Path("ids.txt").read_text() == "RHAISTRAT-9001\nRHAISTRAT-9003\n"
++    assert not Path("artifacts/strat-tasks/RHAISTRAT-9002.md").exists()
++    for key in ("RHAISTRAT-9001", "RHAISTRAT-9003"):
+         metadata, body = artifact_utils.read_frontmatter_validated(
+             f"artifacts/strat-tasks/{key}.md", "strat-task")
+         assert metadata["source_key"] == key
+         assert body.strip() == "# Approved strategy"
+     stderr = capsys.readouterr().err
+-    assert "ERROR: Skipped RHOAIENG-9002:" in stderr
++    assert "ERROR: Skipped RHAISTRAT-9002:" in stderr
+     assert "Skipped 1 strategies" in stderr
+     assert "Fetched 2 strategies" in stderr
+ 
+@@ -254,20 +254,20 @@ def test_batch_keeps_good_sources_around_a_bad_attachment(tmp_path, monkeypatch,
+ def test_batch_skips_wrong_tracker_binding_without_losing_valid_sources(
+         tmp_path, monkeypatch, capsys):
+     monkeypatch.chdir(tmp_path)
+-    wrong_binding = issue("RHOAIENG-9002", project="OTHER")
++    wrong_binding = issue("RHAISTRAT-9002", project="OTHER")
+     with patch("fetch_strategy.require_env", return_value=("https://jira.example.com", "u", "t")), \
+          patch("fetch_strategy.verify_jira_auth"), \
+          patch("fetch_strategy._search_issues",
+-               return_value=[issue(), wrong_binding, issue("RHOAIENG-9003")]), \
++               return_value=[issue(), wrong_binding, issue("RHAISTRAT-9003")]), \
+          patch("fetch_strategy.download_attachment", return_value=b"# Approved strategy"):
+-        fetch_strategy.cmd_fetch(["project = RHOAIENG", "--ids-file", "ids.txt",
++        fetch_strategy.cmd_fetch(["project = RHAISTRAT", "--ids-file", "ids.txt",
+                                   "--workload", "rhai-initiative"])
+ 
+-    assert Path("ids.txt").read_text() == "RHOAIENG-9001\nRHOAIENG-9003\n"
+-    status = pipeline_status.read_status("RHOAIENG-9002")
++    assert Path("ids.txt").read_text() == "RHAISTRAT-9001\nRHAISTRAT-9003\n"
++    status = pipeline_status.read_status("RHAISTRAT-9002")
+     assert status["status"] == "invalid"
+     assert "tracker binding" in status["message"]
+-    assert "ERROR: Skipped RHOAIENG-9002" in capsys.readouterr().err
++    assert "ERROR: Skipped RHAISTRAT-9002" in capsys.readouterr().err
+ 
+ 
+ def test_fetch_one_without_attachment_marks_source_skipped(tmp_path, monkeypatch, capsys):
+@@ -281,8 +281,8 @@ def test_fetch_one_without_attachment_marks_source_skipped(tmp_path, monkeypatch
+     status = pipeline_status.read_status(data["key"])
+     assert status["status"] == "skipped"
+     assert status["message"] == "no strategy attachment"
+-    assert "SKIPPED RHOAIENG-9001" in capsys.readouterr().err
+-    assert not Path("artifacts/strat-tasks/RHOAIENG-9001.md").exists()
++    assert "SKIPPED RHAISTRAT-9001" in capsys.readouterr().err
++    assert not Path("artifacts/strat-tasks/RHAISTRAT-9001.md").exists()
+ 
+ 
+ @pytest.mark.parametrize("created", [None, "not-a-timestamp", "2026-10-13T09:00:00"])
+@@ -332,8 +332,8 @@ def test_empty_or_invalid_utf8_initiative_attachment_is_rejected(tmp_path, body)
+ 
+ 
+ @pytest.mark.parametrize("field,value", [
+-    ("strat_id", "RHOAIENG-9002"), ("jira_key", "RHOAIENG-9002"),
+-    ("source_initiative", "RHOAIENG-9002"), ("type", "rfe-strategy"),
++    ("strat_id", "RHAISTRAT-9002"), ("jira_key", "RHAISTRAT-9002"),
++    ("source_initiative", "RHAISTRAT-9002"), ("type", "rfe-strategy"),
+ ])
+ def test_conflicting_upstream_attachment_identity_is_rejected(tmp_path, field, value):
+     module = registry_module()
+@@ -352,10 +352,10 @@ def test_fetch_one_selects_from_the_fetched_tracker_binding(tmp_path, monkeypatc
+     with patch("fetch_strategy.require_env", return_value=("https://jira.example.com", "u", "t")), \
+          patch("fetch_strategy.get_issue", return_value=issue()), \
+          patch("fetch_strategy.download_attachment", return_value=b"# Approved strategy"):
+-        fetch_strategy.cmd_fetch_one(["RHOAIENG-9001", "--workload", "rhai-initiative"])
++        fetch_strategy.cmd_fetch_one(["RHAISTRAT-9001", "--workload", "rhai-initiative"])
+     data, _ = artifact_utils.read_frontmatter_validated(
+-        "artifacts/strat-tasks/RHOAIENG-9001.md", "strat-task")
+-    assert data["source_key"] == "RHOAIENG-9001"
++        "artifacts/strat-tasks/RHAISTRAT-9001.md", "strat-task")
++    assert data["source_key"] == "RHAISTRAT-9001"
+ 
+ 
+ def test_rfe_handoff_conflict_cannot_fall_back_to_description(tmp_path):
+@@ -381,10 +381,10 @@ def test_malformed_attachment_frontmatter_fails_with_contract_error(tmp_path):
+ 
+ 
+ @pytest.mark.parametrize("body", [
+-    b"---\n- strat_id: RHOAIENG-9002\n---\n# Strategy",
+-    b"---\nstrat_id: RHOAIENG-9002\n# Missing closing delimiter",
+-    b"---\nstrat_id: RHOAIENG-9002\n---",
+-    b"---\nstrat_id: RHOAIENG-9001\n---",
++    b"---\n- strat_id: RHAISTRAT-9002\n---\n# Strategy",
++    b"---\nstrat_id: RHAISTRAT-9002\n# Missing closing delimiter",
++    b"---\nstrat_id: RHAISTRAT-9002\n---",
++    b"---\nstrat_id: RHAISTRAT-9001\n---",
+ ])
+ def test_invalid_frontmatter_is_not_treated_as_absent(tmp_path, body):
+     module = registry_module()
+@@ -422,18 +422,18 @@ def test_attachment_missing_revision_metadata_fails_before_write(tmp_path, field
+ def typed_frontmatter(schema_type):
+     data = {"workload_id": "rhai-initiative", "workload_version": 1,
+             "workload_digest": registry_module().get_workload("rhai-initiative").digest,
+-            "source_key": "RHOAIENG-9001", "source_project": "RHOAIENG",
++            "source_key": "RHAISTRAT-9001", "source_project": "RHAISTRAT",
+             "source_issue_type": "Initiative", "source_revision": "2026-10-13T10:00:00Z"}
+     if schema_type == "strat-task":
+-        data.update(strat_id="RHOAIENG-9001", title="Synthetic strategy")
++        data.update(strat_id="RHAISTRAT-9001", title="Synthetic strategy")
+     elif schema_type == "epic-task":
+-        data.update(parent_strat="RHOAIENG-9001", epic_id="RHOAIENG-9001-E001",
++        data.update(parent_strat="RHAISTRAT-9001", epic_id="RHAISTRAT-9001-E001",
+                     title="Synthetic Epic", component="example", team="example",
+                     type="Implementation", priority="P1")
+     elif schema_type == "decomp-summary":
+-        data.update(parent_strat="RHOAIENG-9001", epic_count=1, critical_path_length=1)
++        data.update(parent_strat="RHAISTRAT-9001", epic_count=1, critical_path_length=1)
+     else:
+-        data.update(strat_id="RHOAIENG-9001", score=90, **{"pass": True}, recommendation="accept")
++        data.update(strat_id="RHAISTRAT-9001", score=90, **{"pass": True}, recommendation="accept")
+     return data
+ 
+ 
+@@ -443,14 +443,14 @@ def test_all_artifact_schemas_round_trip_initiative_identity(tmp_path, schema_ty
+     data = typed_frontmatter(schema_type)
+     artifact_utils.write_frontmatter(path, data, schema_type)
+     loaded, _ = artifact_utils.read_frontmatter_validated(path, schema_type)
+-    assert loaded["source_key"] == "RHOAIENG-9001"
++    assert loaded["source_key"] == "RHAISTRAT-9001"
+     assert loaded["workload_id"] == "rhai-initiative"
+ 
+ 
+ @pytest.mark.parametrize("field,value", [
+     ("workload_id", "unknown"), ("workload_version", 2),
+     ("source_project", "OTHER"), ("source_issue_type", "Epic"),
+-    ("source_key", "RHOAIENG-9002"), ("source_revision", ""),
++    ("source_key", "RHAISTRAT-9002"), ("source_revision", ""),
+ ])
+ def test_artifact_rejects_conflicting_or_incomplete_provenance(field, value):
+     data = typed_frontmatter("strat-task")
+@@ -459,6 +459,10 @@ def test_artifact_rejects_conflicting_or_incomplete_provenance(field, value):
+ 
+ 
+ def test_initiative_without_workload_identity_remains_invalid():
++    # Test patch (Initiatives in RHAISTRAT): an untyped strat-task keyed
++    # RHAISTRAT-NNNN now matches the legacy Feature schema, so only a key from
++    # outside RHAISTRAT is still rejected by key alone. Telling an untyped
++    # RHAISTRAT Initiative from a Feature needs the workload identity fields.
+     data = {"strat_id": "RHOAIENG-9001", "title": "Unidentified strategy"}
+     assert artifact_utils.validate(data, "strat-task")
+ 
+diff --git a/tests/test_workload_pipeline.py b/tests/test_workload_pipeline.py
+index bdeac07..304af30 100644
+--- a/tests/test_workload_pipeline.py
++++ b/tests/test_workload_pipeline.py
+@@ -24,7 +24,7 @@ def selected():
+     return workload.get_workload("rhai-initiative")
+ 
+ 
+-def source(key="RHOAIENG-9001"):
++def source(key="RHAISTRAT-9001"):
+     w = selected()
+     return dict(strat_id=key, title="Synthetic strategy", workload_id=w.id,
+                 labels=list(w.ready_labels),
+@@ -35,13 +35,13 @@ def source(key="RHOAIENG-9001"):
+                 attachment_id="9001", attachment_created="2026-10-13T09:00:00Z")
+ 
+ 
+-def write_source(key="RHOAIENG-9001"):
++def write_source(key="RHAISTRAT-9001"):
+     path = Path(f"artifacts/strat-tasks/{key}.md")
+     artifacts.write_frontmatter(path, source(key), "strat-task", body="# Synthetic strategy\n")
+     return path
+ 
+ 
+-def init(monkeypatch, tmp_path, capsys, key="RHOAIENG-9001"):
++def init(monkeypatch, tmp_path, capsys, key="RHAISTRAT-9001"):
+     monkeypatch.chdir(tmp_path)
+     pipeline.cmd_init(["--workload", "rhai-initiative"])
+     pipeline._write_ids("tmp/pipeline-active-ids.txt", [key])
+@@ -91,7 +91,7 @@ def test_default_init_keeps_legacy_artifacts(monkeypatch, tmp_path, capsys):
+ def test_dispatch_selects_policy_for_every_agent_phase(monkeypatch, tmp_path, capsys, phase, policy):
+     init(monkeypatch, tmp_path, capsys)
+     write_source()
+-    pipeline._write_ids("tmp/pipeline-revise-ids.txt", ["RHOAIENG-9001"])
++    pipeline._write_ids("tmp/pipeline-revise-ids.txt", ["RHAISTRAT-9001"])
+     pipeline.cmd_set_phase([phase])
+     capsys.readouterr()
+     pipeline.cmd_get_phase_config([])
+@@ -133,7 +133,7 @@ def test_registry_rejects_unsafe_or_missing_policy(monkeypatch, tmp_path, unsafe
+ 
+ def test_completed_source_without_metadata_cannot_release_fetch(monkeypatch, tmp_path, capsys):
+     init(monkeypatch, tmp_path, capsys)
+-    path = Path("artifacts/strat-tasks/RHOAIENG-9001.md")
++    path = Path("artifacts/strat-tasks/RHAISTRAT-9001.md")
+     path.parent.mkdir(parents=True)
+     path.write_text("Already cached but unidentifiable\n")
+     pipeline.cmd_set_phase(["FETCH"])
+@@ -143,7 +143,7 @@ def test_completed_source_without_metadata_cannot_release_fetch(monkeypatch, tmp
+     assert action["action"] == "run_script"
+     assert action["phase"] == "REPORT"
+     assert pipeline._load_state()["phase"] == "REPORT"
+-    status = pipeline_status.read_status("RHOAIENG-9001")
++    status = pipeline_status.read_status("RHAISTRAT-9001")
+     assert status["status"] == "invalid"
+     assert "No frontmatter" in status["message"]
+ 
+@@ -160,7 +160,7 @@ def test_review_gate_rejects_invalid_dimensions(scores):
+         selected().planning.review_result(scores)
+ 
+ 
+-def generated(key="RHOAIENG-9001", schema="decomp-summary"):
++def generated(key="RHAISTRAT-9001", schema="decomp-summary"):
+     metadata = {k: v for k, v in source(key).items() if k in artifacts._WORKLOAD_FIELDS}
+     if schema == "decomp-summary":
+         return dict(metadata, parent_strat=key, epic_count=1, critical_path_length=1,
+@@ -172,13 +172,13 @@ def generated(key="RHOAIENG-9001", schema="decomp-summary"):
+                 criterion_scores=[2]*7, issues=[])
+ 
+ 
+-def write_decomposition(key="RHOAIENG-9001"):
++def write_decomposition(key="RHAISTRAT-9001"):
+     for schema, path in [("decomp-summary", f"artifacts/epic-tasks/{key}-decomposition.md"),
+                          ("epic-task", f"artifacts/epic-tasks/{key}-E001.md")]:
+         artifacts.write_frontmatter(path, generated(key, schema), schema, body="Synthetic output\n")
+ 
+ 
+-def cli_set(monkeypatch, path, *values, source_path="artifacts/strat-tasks/RHOAIENG-9001.md"):
++def cli_set(monkeypatch, path, *values, source_path="artifacts/strat-tasks/RHAISTRAT-9001.md"):
+     monkeypatch.setattr(sys, "argv", ["frontmatter.py", "set", "--source", source_path, str(path), *values])
+     frontmatter.main()
+ 
+@@ -186,8 +186,8 @@ def cli_set(monkeypatch, path, *values, source_path="artifacts/strat-tasks/RHOAI
+ def test_cli_inherits_source_provenance_without_handwritten_metadata(monkeypatch, tmp_path, capsys):
+     init(monkeypatch, tmp_path, capsys)
+     write_source()
+-    path = Path("artifacts/epic-tasks/RHOAIENG-9001-decomposition.md")
+-    cli_set(monkeypatch, path, "parent_strat=RHOAIENG-9001", "epic_count=1", "critical_path_length=1")
++    path = Path("artifacts/epic-tasks/RHAISTRAT-9001-decomposition.md")
++    cli_set(monkeypatch, path, "parent_strat=RHAISTRAT-9001", "epic_count=1", "critical_path_length=1")
+     data, _ = artifacts.read_frontmatter_validated(path, "decomp-summary")
+     assert data["source_revision"] == source()["source_revision"]
+     assert data["planning_digest"] == selected().planning.digest
+@@ -196,9 +196,9 @@ def test_cli_inherits_source_provenance_without_handwritten_metadata(monkeypatch
+ def test_cli_rejects_conflicting_explicit_provenance_before_write(monkeypatch, tmp_path, capsys):
+     init(monkeypatch, tmp_path, capsys)
+     write_source()
+-    path = Path("artifacts/epic-tasks/RHOAIENG-9001-decomposition.md")
++    path = Path("artifacts/epic-tasks/RHAISTRAT-9001-decomposition.md")
+     with pytest.raises(SystemExit):
+-        cli_set(monkeypatch, path, "parent_strat=RHOAIENG-9001", "epic_count=1",
++        cli_set(monkeypatch, path, "parent_strat=RHAISTRAT-9001", "epic_count=1",
+                 "critical_path_length=1", "source_revision=wrong")
+     assert not path.exists()
+ 
+@@ -213,9 +213,9 @@ def test_selected_review_schema_produces_a_valid_failing_review(monkeypatch, tmp
+     criteria = schema["optional"]["issues"]["items"]["fields"]["criterion"]["enum"]
+     assert criteria[3] == "Type Correctness"
+     assert "criterion_scores" in schema["required"]
+-    path = Path("artifacts/epic-reviews/RHOAIENG-9001-decomp-review.md")
++    path = Path("artifacts/epic-reviews/RHAISTRAT-9001-decomp-review.md")
+     issue = {"severity": "major", "criterion": criteria[3], "description": "Missing Investigation gate"}
+-    cli_set(monkeypatch, path, "strat_id=RHOAIENG-9001", "score=11", "pass=false",
++    cli_set(monkeypatch, path, "strat_id=RHAISTRAT-9001", "score=11", "pass=false",
+             "recommendation=revise", "criterion_scores=[2,2,2,0,2,1,2]",
+             "issues=" + json.dumps([issue]))
+     review, _ = artifacts.read_frontmatter_validated(path, "decomp-review")
+@@ -236,7 +236,7 @@ def test_cli_rejects_noncanonical_typed_component_without_changing_artifact(monk
+     frontmatter.main()
+     assert yaml.safe_load(capsys.readouterr().out)["required"]["component"]["enum"] == ["Model Validation"]
+     write_source()
+-    path = Path("artifacts/epic-tasks/RHOAIENG-9001-E001.md")
++    path = Path("artifacts/epic-tasks/RHAISTRAT-9001-E001.md")
+     data = generated(schema="epic-task")
+     data["component"] = "Model Validation"
+     artifacts.write_frontmatter(path, data, "epic-task", body="Reviewed work\n")
+@@ -253,9 +253,9 @@ def test_stage_rejects_missing_epic_provenance(monkeypatch, tmp_path, capsys, br
+     init(monkeypatch, tmp_path, capsys)
+     write_source()
+     write_decomposition()
+-    path = Path("artifacts/epic-tasks/RHOAIENG-9001-E001.md")
++    path = Path("artifacts/epic-tasks/RHAISTRAT-9001-E001.md")
+     if branch:
+-        path = Path("artifacts/epic-tasks/RHOAIENG-9001-BRANCH-A-E002.md")
++        path = Path("artifacts/epic-tasks/RHAISTRAT-9001-BRANCH-A-E002.md")
+         data = generated(schema="epic-task")
+         data["epic_id"] = path.stem
+         artifacts.write_frontmatter(path, data, "epic-task")
+@@ -267,7 +267,7 @@ def test_stage_rejects_missing_epic_provenance(monkeypatch, tmp_path, capsys, br
+     pipeline.cmd_next_action([])
+     action = yaml.safe_load(capsys.readouterr().out)
+     assert action["phase"] == "REPORT"
+-    status = pipeline_status.read_status("RHOAIENG-9001")
++    status = pipeline_status.read_status("RHAISTRAT-9001")
+     assert status["status"] == "invalid"
+     assert "provenance" in status["message"]
+ 
+@@ -275,13 +275,13 @@ def test_stage_rejects_missing_epic_provenance(monkeypatch, tmp_path, capsys, br
+ def test_completed_summary_without_epics_cannot_release_stage(monkeypatch, tmp_path, capsys):
+     init(monkeypatch, tmp_path, capsys)
+     write_source()
+-    artifacts.write_frontmatter("artifacts/epic-tasks/RHOAIENG-9001-decomposition.md", generated(), "decomp-summary")
++    artifacts.write_frontmatter("artifacts/epic-tasks/RHAISTRAT-9001-decomposition.md", generated(), "decomp-summary")
+     pipeline.cmd_set_phase(["DECOMPOSE"])
+     capsys.readouterr()
+     pipeline.cmd_next_action([])
+     action = yaml.safe_load(capsys.readouterr().out)
+     assert action["phase"] == "REPORT"
+-    status = pipeline_status.read_status("RHOAIENG-9001")
++    status = pipeline_status.read_status("RHAISTRAT-9001")
+     assert status["status"] == "invalid"
+     assert "count" in status["message"]
+ 
+@@ -290,7 +290,7 @@ def test_one_invalid_strategy_does_not_block_valid_strategy(monkeypatch, tmp_pat
+     import generate_run_report
+ 
+     init(monkeypatch, tmp_path, capsys)
+-    good, bad = "RHOAIENG-9001", "RHOAIENG-9002"
++    good, bad = "RHAISTRAT-9001", "RHAISTRAT-9002"
+     write_source(good)
+     write_source(bad)
+     write_decomposition(good)
+@@ -330,7 +330,7 @@ def test_source_revision_change_is_rejected_on_resume(monkeypatch, tmp_path, cap
+     pipeline.cmd_next_action([])
+     action = yaml.safe_load(capsys.readouterr().out)
+     assert action["phase"] == "REPORT"
+-    status = pipeline_status.read_status("RHOAIENG-9001")
++    status = pipeline_status.read_status("RHAISTRAT-9001")
+     assert status["status"] == "invalid"
+     assert "revision" in status["message"]
+ 
+@@ -343,10 +343,10 @@ def test_review_metadata_must_agree_with_selected_rubric(monkeypatch, tmp_path,
+     data = generated(schema="decomp-review")
+     data.update(changes)
+     with pytest.raises(artifacts.ValidationError):
+-        artifacts.write_frontmatter("artifacts/epic-reviews/RHOAIENG-9001-decomp-review.md", data, "decomp-review")
++        artifacts.write_frontmatter("artifacts/epic-reviews/RHAISTRAT-9001-decomp-review.md", data, "decomp-review")
+ 
+ 
+-@pytest.mark.parametrize("key", ["../RHOAIENG-9001", "RHOAIENG-9001;touch /tmp/owned", "RHAISTRAT-9001"])
++@pytest.mark.parametrize("key", ["../RHAISTRAT-9001", "RHAISTRAT-9001;touch /tmp/owned", "RHOAIENG-9001"])
+ def test_dispatch_rejects_unsafe_or_wrong_workload_ids_before_launch(monkeypatch, tmp_path, capsys, key):
+     init(monkeypatch, tmp_path, capsys, key)
+     pipeline.cmd_set_phase(["FETCH"])
+@@ -364,9 +364,9 @@ def test_report_records_workload_and_source_revision(monkeypatch, tmp_path, caps
+     init(monkeypatch, tmp_path, capsys)
+     write_source()
+     write_decomposition()
+-    artifacts.write_frontmatter("artifacts/epic-reviews/RHOAIENG-9001-decomp-review.md",
++    artifacts.write_frontmatter("artifacts/epic-reviews/RHAISTRAT-9001-decomp-review.md",
+                                generated(schema="decomp-review"), "decomp-review")
+-    monkeypatch.setattr(sys, "argv", ["generate_run_report.py", "--start-time", "2026-10-13T10:00:00Z", "RHOAIENG-9001"])
++    monkeypatch.setattr(sys, "argv", ["generate_run_report.py", "--start-time", "2026-10-13T10:00:00Z", "RHAISTRAT-9001"])
+     generate_run_report.main()
+     report = yaml.safe_load(next(Path("artifacts/decompose-runs").glob("*.yaml")).read_text())
+     assert report["workload_id"] == "rhai-initiative"
+@@ -379,7 +379,7 @@ def test_report_includes_skipped_fetch_status(monkeypatch, tmp_path, capsys):
+     import generate_run_report
+ 
+     init(monkeypatch, tmp_path, capsys)
+-    key = "RHOAIENG-9001"
++    key = "RHAISTRAT-9001"
+     pipeline_status.write_status(key, "skipped", "fetch", "no strategy attachment")
+     assert check_id("fetch", key) == "completed"
+ 
+@@ -396,7 +396,7 @@ def test_report_records_invalid_strategy_and_continues(monkeypatch, tmp_path, ca
+     import generate_run_report
+ 
+     init(monkeypatch, tmp_path, capsys)
+-    bad, good = "RHOAIENG-9001", "RHOAIENG-9002"
++    bad, good = "RHAISTRAT-9001", "RHAISTRAT-9002"
+     bad_source = write_source(bad)
+     write_source(good)
+     artifacts.update_frontmatter(bad_source, {"labels": []}, "strat-task")
+@@ -420,7 +420,7 @@ def test_cached_source_requires_original_approval_evidence(monkeypatch, tmp_path
+     pipeline.cmd_next_action([])
+     action = yaml.safe_load(capsys.readouterr().out)
+     assert action["phase"] == "REPORT"
+-    status = pipeline_status.read_status("RHOAIENG-9001")
++    status = pipeline_status.read_status("RHAISTRAT-9001")
+     assert status["status"] == "invalid"
+     assert "approval" in status["message"]
+ 
+@@ -450,7 +450,7 @@ def test_component_fetch_uses_selected_policy(monkeypatch, tmp_path, capsys):
+ def test_report_preserves_missing_source_failure(monkeypatch, tmp_path, capsys):
+     import generate_run_report
+     init(monkeypatch, tmp_path, capsys)
+-    monkeypatch.setattr(sys, "argv", ["report", "--start-time", "2026-10-13T10:00:00Z", "RHOAIENG-9001"])
++    monkeypatch.setattr(sys, "argv", ["report", "--start-time", "2026-10-13T10:00:00Z", "RHAISTRAT-9001"])
+     generate_run_report.main()
+     report = yaml.safe_load(next(Path("artifacts/decompose-runs").glob("*.yaml")).read_text())
+     assert report["results"][0]["status"] == "missing"
+@@ -459,7 +459,7 @@ def test_report_preserves_missing_source_failure(monkeypatch, tmp_path, capsys):
+ @pytest.mark.parametrize("alternate", [False, True])
+ def test_full_dispatch_flow_is_local_and_preserves_revision_cycle(monkeypatch, tmp_path, capsys, alternate):
+     import generate_run_report
+-    key, workload_id = "RHOAIENG-9001", "rhai-initiative"
++    key, workload_id = "RHAISTRAT-9001", "rhai-initiative"
+     if alternate:
+         registry = tmp_path / "repo/workloads"
+         shutil.copytree(ROOT / "workloads", registry)
+diff --git a/tests/test_workload_submit.py b/tests/test_workload_submit.py
+index b7cdf54..b5276c7 100644
+--- a/tests/test_workload_submit.py
++++ b/tests/test_workload_submit.py
+@@ -127,7 +127,7 @@ def case(tmp_path, monkeypatch):
+     return registry, jira
+ 
+ 
+-def setup(case, key="RHOAIENG-9001", artifacts_dir="artifacts", workload_id="rhai-initiative"):
++def setup(case, key="RHAISTRAT-9001", artifacts_dir="artifacts", workload_id="rhai-initiative"):
+     registry, jira = case
+     selected = workload.get_workload(workload_id)
+     metadata = dict(workload_id=selected.id, workload_version=selected.version,
+@@ -173,28 +173,28 @@ def run(monkeypatch, *args, workload_id="rhai-initiative"):
+ def test_initiative_submission_creates_original_parent_and_provenance(case, monkeypatch):
+     setup(case)
+     _, jira = case
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
+-    assert set(jira.issues) == {"RHOAIENG-9001", "RHAI-1", "RHAI-2"}
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
++    assert set(jira.issues) == {"RHAISTRAT-9001", "RHAI-1", "RHAI-2"}
+     first = jira.issues["RHAI-1"]["fields"]
+-    assert first["parent"] == {"key": "RHOAIENG-9001"}
++    assert first["parent"] == {"key": "RHAISTRAT-9001"}
+     assert first["issuetype"] == {"name": "Epic"}
+     assert first["components"] == [{"name": "test-component"}]
+     assert "epic-creator-investigation" in first["labels"]
+     assert first["assignee"] == {"accountId": "synthetic-account"}
+     assert ("Blocks", "RHAI-1", "RHAI-2") in jira.links
+-    assert "epic-creator-auto-decomposed" in jira.issues["RHOAIENG-9001"]["fields"]["labels"]
+-    data, _ = artifacts.read_frontmatter("artifacts/epic-tasks/RHOAIENG-9001-E001.md")
++    assert "epic-creator-auto-decomposed" in jira.issues["RHAISTRAT-9001"]["fields"]["labels"]
++    data, _ = artifacts.read_frontmatter("artifacts/epic-tasks/RHAISTRAT-9001-E001.md")
+     assert data["jira_key"] == "RHAI-1"
+-    assert data["source_key"] == "RHOAIENG-9001"
++    assert data["source_key"] == "RHAISTRAT-9001"
+     assert any(a["filename"].startswith("RHAI-1-frontmatter-") for a in first["attachment"])
+ 
+ 
+ def test_rerun_has_no_duplicate_issues_links_or_attachments(case, monkeypatch):
+     setup(case)
+     _, jira = case
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     before = deepcopy(jira.issues), set(jira.links), list(jira.writes)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     assert (jira.issues, jira.links, jira.writes) == before
+ 
+ 
+@@ -203,11 +203,11 @@ def test_rerun_has_no_duplicate_issues_links_or_attachments(case, monkeypatch):
+ def test_typed_submission_rejects_unknown_component_before_writes(case, monkeypatch, capsys, branch, dry_run):
+     root = setup(case)
+     _, jira = case
+-    target = add_branch(root) if branch else root / "epic-tasks/RHOAIENG-9001-E002.md"
++    target = add_branch(root) if branch else root / "epic-tasks/RHAISTRAT-9001-E002.md"
+     artifacts.update_frontmatter(target,
+                                 {"component": "unregistered-component"}, "epic-task")
+     args = ["--dry-run"] if dry_run else []
+-    assert run(monkeypatch, *args, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, *args, "RHAISTRAT-9001") == 1
+     assert jira.writes == []
+     assert "component" in capsys.readouterr().err
+ 
+@@ -221,7 +221,7 @@ def test_typed_dry_run_requires_component_cache(case, monkeypatch, capsys, empty
+         cache.write_text("\n")
+     else:
+         cache.unlink()
+-    assert run(monkeypatch, "--dry-run", "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "--dry-run", "RHAISTRAT-9001") == 1
+     assert jira.writes == []
+     assert "fetch_components" in capsys.readouterr().err
+ 
+@@ -239,14 +239,14 @@ def test_submission_uses_selected_destination_labels_and_link_policy(case, monke
+     data["source"]["processed_label"] = "synthetic-processed"
+     path.write_text(yaml.safe_dump(data))
+     setup(case)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     fields = jira.issues["OTHER-1"]["fields"]
+     assert fields["issuetype"] == {"name": "Task"}
+     assert "parent" not in fields
+     assert "synthetic-created" in fields["labels"]
+-    assert ("Relates", "RHOAIENG-9001", "OTHER-1") in jira.links
++    assert ("Relates", "RHAISTRAT-9001", "OTHER-1") in jira.links
+     assert ("Requires", "OTHER-1", "OTHER-2") in jira.links
+-    assert "synthetic-processed" in jira.issues["RHOAIENG-9001"]["fields"]["labels"]
++    assert "synthetic-processed" in jira.issues["RHAISTRAT-9001"]["fields"]["labels"]
+ 
+ 
+ @pytest.mark.parametrize("broken", ["missing_epic", "invalid_epic", "mixed_provenance", "failed_review",
+@@ -254,8 +254,8 @@ def test_submission_uses_selected_destination_labels_and_link_policy(case, monke
+ def test_preflight_rejects_whole_artifact_set_before_any_write(case, monkeypatch, broken):
+     root = setup(case)
+     _, jira = case
+-    epic = root / "epic-tasks/RHOAIENG-9001-E002.md"
+-    review = root / "epic-reviews/RHOAIENG-9001-decomp-review.md"
++    epic = root / "epic-tasks/RHAISTRAT-9001-E002.md"
++    review = root / "epic-reviews/RHAISTRAT-9001-decomp-review.md"
+     if broken == "missing_epic":
+         epic.unlink()
+     elif broken == "invalid_epic":
+@@ -266,19 +266,19 @@ def test_preflight_rejects_whole_artifact_set_before_any_write(case, monkeypatch
+         artifacts.update_frontmatter(review, {"score": 7, "criterion_scores": [1]*7,
+             "pass": False, "recommendation": "revise"}, "decomp-review")
+     elif broken == "unknown_dependency":
+-        artifacts.update_frontmatter(epic, {"dependencies": ["RHOAIENG-9001-E099"]}, "epic-task")
++        artifacts.update_frontmatter(epic, {"dependencies": ["RHAISTRAT-9001-E099"]}, "epic-task")
+     elif broken == "cycle":
+-        artifacts.update_frontmatter(root / "epic-tasks/RHOAIENG-9001-E001.md",
+-            {"dependencies": ["RHOAIENG-9001-E002"]}, "epic-task")
++        artifacts.update_frontmatter(root / "epic-tasks/RHAISTRAT-9001-E001.md",
++            {"dependencies": ["RHAISTRAT-9001-E002"]}, "epic-task")
+     elif broken == "missing_source":
+-        (root / "strat-tasks/RHOAIENG-9001.md").unlink()
++        (root / "strat-tasks/RHAISTRAT-9001.md").unlink()
+     elif broken == "missing_approval":
+-        jira.issues["RHOAIENG-9001"]["fields"]["labels"] = []
++        jira.issues["RHAISTRAT-9001"]["fields"]["labels"] = []
+     else:
+         data, body = artifacts.read_frontmatter(epic)
+-        data.update(epic_id="RHOAIENG-9001-BRANCH-A-E003", branch="A", gated_by="RHOAIENG-9001-E099")
+-        artifacts.write_frontmatter(root / "epic-tasks/RHOAIENG-9001-BRANCH-A-E003.md", data, "epic-task", body=body)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++        data.update(epic_id="RHAISTRAT-9001-BRANCH-A-E003", branch="A", gated_by="RHAISTRAT-9001-E099")
++        artifacts.write_frontmatter(root / "epic-tasks/RHAISTRAT-9001-BRANCH-A-E003.md", data, "epic-task", body=body)
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert jira.writes == []
+ 
+ 
+@@ -286,14 +286,14 @@ def test_preflight_rejects_whole_artifact_set_before_any_write(case, monkeypatch
+     (('POST', '/issueLink'), 'before'), (('POST', '/issueLink'), 'after'),
+     (('POST', '/issue/RHAI-1/attachments'), 'before'),
+     (('POST', '/issue/RHAI-1/attachments'), 'after'),
+-    (('PUT', '/issue/RHOAIENG-9001'), 'before')])
++    (('PUT', '/issue/RHAISTRAT-9001'), 'before')])
+ def test_rerun_recovers_each_failed_phase(case, monkeypatch, operation, when):
+     setup(case)
+     _, jira = case
+     jira.failure = (operation, when)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
+-    assert "epic-creator-auto-decomposed" not in jira.issues["RHOAIENG-9001"]["fields"]["labels"]
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
++    assert "epic-creator-auto-decomposed" not in jira.issues["RHAISTRAT-9001"]["fields"]["labels"]
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     assert len(jira.issues) == 3
+     assert jira.links == {("Blocks", "RHAI-1", "RHAI-2")}
+     for key in ("RHAI-1", "RHAI-2"):
+@@ -307,10 +307,10 @@ def test_recovers_created_issue_when_local_key_was_not_saved(case, monkeypatch):
+     def fail_once(path, updates, schema):
+         raise OSError("synthetic journal write failure")
+     monkeypatch.setattr(artifacts, "update_frontmatter", fail_once)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert len(jira.issues) == 2
+     monkeypatch.setattr(artifacts, "update_frontmatter", original)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     assert len(jira.issues) == 3
+ 
+ 
+@@ -318,13 +318,13 @@ def test_uncertain_create_and_stale_search_never_recreates(case, monkeypatch):
+     setup(case)
+     _, jira = case
+     jira.failure = (("POST", "/issue"), "after")
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     jira.hidden = True
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert len(jira.issues) == 2
+     assert jira.attempts.count(("POST", "/issue")) == 1
+     jira.hidden = False
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     assert len(jira.issues) == 3
+ 
+ 
+@@ -339,10 +339,10 @@ def test_create_http_error_clears_only_definite_rejection(
+                         status_code, "synthetic Jira response", {}, None)
+ 
+     monkeypatch.setattr(workload_submit.jira, "create_issue", reject_create)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+ 
+-    journal = json.loads(Path("artifacts/submissions/rhai-initiative/RHOAIENG-9001.json").read_text())
+-    epic_record = journal["epics"].get("RHOAIENG-9001-E001")
++    journal = json.loads(Path("artifacts/submissions/rhai-initiative/RHAISTRAT-9001.json").read_text())
++    epic_record = journal["epics"].get("RHAISTRAT-9001-E001")
+     assert (epic_record is not None) is record_expected
+     if record_expected:
+         assert epic_record["attempted"] is True
+@@ -355,25 +355,25 @@ def test_invalid_journal_record_cannot_erase_a_pending_create(case, monkeypatch,
+     setup(case)
+     _, jira = case
+     jira.failure = (("POST", "/issue"), "after")
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
+-    path = Path("artifacts/submissions/rhai-initiative/RHOAIENG-9001.json")
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
++    path = Path("artifacts/submissions/rhai-initiative/RHAISTRAT-9001.json")
+     data = json.loads(path.read_text())
+-    data["epics"]["RHOAIENG-9001-E001"] = corrupt_record
++    data["epics"]["RHAISTRAT-9001-E001"] = corrupt_record
+     path.write_text(json.dumps(data))
+     jira.hidden = True
+     before = list(jira.writes)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert jira.writes == before
+ 
+ 
+ def test_duplicate_recovery_matches_stop_without_writes(case, monkeypatch):
+     setup(case)
+     _, jira = case
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     jira.issues["RHAI-99"] = deepcopy(jira.issues["RHAI-1"])
+     jira.issues["RHAI-99"]["key"] = "RHAI-99"
+     before = len(jira.writes)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert len(jira.writes) == before
+ 
+ 
+@@ -381,7 +381,7 @@ def test_incomplete_recovery_search_is_not_treated_as_no_match(case, monkeypatch
+     setup(case)
+     _, jira = case
+     jira.incomplete = True
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert jira.writes == []
+ 
+ 
+@@ -390,8 +390,8 @@ def test_dry_run_is_local_only_and_accepts_custom_artifacts_dir(case, monkeypatc
+     _, jira = case
+     assert run(monkeypatch, "--dry-run", "--artifacts-dir", "custom", "--all") == 0
+     output = capsys.readouterr().out
+-    assert "RHOAIENG-9001-E001" in output
+-    assert "parent: RHOAIENG-9001" in output
++    assert "RHAISTRAT-9001-E001" in output
++    assert "parent: RHAISTRAT-9001" in output
+     assert "Blocks" in output
+     assert "epic-creator-auto-created" in output
+     assert jira.attempts == []
+@@ -401,7 +401,7 @@ def test_dry_run_is_local_only_and_accepts_custom_artifacts_dir(case, monkeypatc
+ def test_typed_artifacts_cannot_silently_use_legacy_submission(case, monkeypatch):
+     setup(case)
+     _, jira = case
+-    monkeypatch.setattr(sys, "argv", ["submit.py", "RHOAIENG-9001"])
++    monkeypatch.setattr(sys, "argv", ["submit.py", "RHAISTRAT-9001"])
+     with pytest.raises(SystemExit) as exc:
+         submit.main()
+     assert exc.value.code == 1
+@@ -409,10 +409,10 @@ def test_typed_artifacts_cannot_silently_use_legacy_submission(case, monkeypatch
+ 
+ 
+ def add_branch(root):
+-    data, _ = artifacts.read_frontmatter(root / "epic-tasks/RHOAIENG-9001-E002.md")
+-    data.update(epic_id="RHOAIENG-9001-BRANCH-A-E003", branch="A",
+-                gated_by="RHOAIENG-9001-E001", dependencies=["RHOAIENG-9001-E001"])
+-    path = root / "epic-tasks/RHOAIENG-9001-BRANCH-A-E003.md"
++    data, _ = artifacts.read_frontmatter(root / "epic-tasks/RHAISTRAT-9001-E002.md")
++    data.update(epic_id="RHAISTRAT-9001-BRANCH-A-E003", branch="A",
++                gated_by="RHAISTRAT-9001-E001", dependencies=["RHAISTRAT-9001-E001"])
++    path = root / "epic-tasks/RHAISTRAT-9001-BRANCH-A-E003.md"
+     artifacts.write_frontmatter(path, data, "epic-task", body="Synthetic conditional work\n")
+     return path
+ 
+@@ -421,12 +421,12 @@ def test_conditional_epics_are_attached_to_gate_without_creating_issues(case, mo
+     root = setup(case)
+     add_branch(root)
+     _, jira = case
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     assert len(jira.issues) == 3
+     assert len(jira.issues["RHAI-1"]["fields"]["attachment"]) == 2
+     assert any("branch-a-plan-" in a["filename"] for a in jira.issues["RHAI-1"]["fields"]["attachment"])
+     before = list(jira.writes)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     assert jira.writes == before
+ 
+ 
+@@ -434,10 +434,10 @@ def test_recovery_identity_survives_moving_the_artifact_directory(case, monkeypa
+     root = setup(case)
+     add_branch(root)
+     _, jira = case
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     shutil.copytree(root, "moved")
+     before = list(jira.writes)
+-    assert run(monkeypatch, "--artifacts-dir", "moved", "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "--artifacts-dir", "moved", "RHAISTRAT-9001") == 0
+     assert jira.writes == before
+ 
+ 
+@@ -446,8 +446,8 @@ def test_changed_reviewed_content_cannot_reuse_an_existing_epic(case, monkeypatc
+     root = setup(case)
+     branch = add_branch(root)
+     _, jira = case
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
+-    epic = root / "epic-tasks/RHOAIENG-9001-E001.md"
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
++    epic = root / "epic-tasks/RHAISTRAT-9001-E001.md"
+     if change_kind == "team":
+         artifacts.update_frontmatter(epic, {"team": "Different"}, "epic-task")
+     else:
+@@ -455,7 +455,7 @@ def test_changed_reviewed_content_cannot_reuse_an_existing_epic(case, monkeypatc
+         with path.open("a") as stream:
+             stream.write("Different reviewed content\n")
+     before = list(jira.writes)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert jira.writes == before
+ 
+ 
+@@ -506,33 +506,33 @@ def test_description_strategy_rerun_accepts_own_label_revision(case, monkeypatch
+ def test_existing_issue_conflicts_fail_before_mutation(case, monkeypatch, conflict):
+     root = setup(case)
+     _, jira = case
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     fields = jira.issues["RHAI-1"]["fields"]
+     if conflict == "project":
+         fields["project"]["key"] = "OTHER"
+     elif conflict == "type":
+         fields["issuetype"]["name"] = "Bug"
+     elif conflict == "parent":
+-        fields["parent"]["key"] = "RHOAIENG-9002"
++        fields["parent"]["key"] = "RHAISTRAT-9002"
+     elif conflict in ("identity", "content"):
+         prefix = "epic-creator-id-" if conflict == "identity" else "epic-creator-plan-"
+         fields["labels"] = [v for v in fields["labels"] if not v.startswith(prefix)]
+     else:
+-        artifacts.update_frontmatter(root / "epic-tasks/RHOAIENG-9001-E001.md", {"jira_key": "RHAI-99"}, "epic-task")
++        artifacts.update_frontmatter(root / "epic-tasks/RHAISTRAT-9001-E001.md", {"jira_key": "RHAI-99"}, "epic-task")
+     before = list(jira.writes)
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert jira.writes == before
+ 
+ 
+ def test_missing_parent_and_labels_are_reconciled(case, monkeypatch):
+     setup(case)
+     _, jira = case
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
+     fields = jira.issues["RHAI-1"]["fields"]
+     fields.pop("parent")
+     fields["labels"].remove("epic-creator-investigation")
+-    assert run(monkeypatch, "RHOAIENG-9001") == 0
+-    assert fields["parent"] == {"key": "RHOAIENG-9001"}
++    assert run(monkeypatch, "RHAISTRAT-9001") == 0
++    assert fields["parent"] == {"key": "RHAISTRAT-9001"}
+     assert "epic-creator-investigation" in fields["labels"]
+     assert len(jira.issues) == 3
+ 
+@@ -540,9 +540,9 @@ def test_missing_parent_and_labels_are_reconciled(case, monkeypatch):
+ def test_unapproved_newer_strategy_attachment_blocks_submission(case, monkeypatch):
+     setup(case)
+     _, jira = case
+-    jira.issues["RHOAIENG-9001"]["fields"]["attachment"].append({
+-        "id": "9002", "filename": "RHOAIENG-9001-strategy.md", "created": "2026-10-14T09:00:00Z"})
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    jira.issues["RHAISTRAT-9001"]["fields"]["attachment"].append({
++        "id": "9002", "filename": "RHAISTRAT-9001-strategy.md", "created": "2026-10-14T09:00:00Z"})
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert jira.writes == []
+ 
+ 
+@@ -550,11 +550,11 @@ def test_local_lock_prevents_a_second_submitter(case, monkeypatch):
+     import fcntl
+     setup(case)
+     _, jira = case
+-    path = Path("artifacts/submissions/rhai-initiative/RHOAIENG-9001.lock")
++    path = Path("artifacts/submissions/rhai-initiative/RHAISTRAT-9001.lock")
+     path.parent.mkdir(parents=True)
+     with path.open("a") as stream:
+         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+-        assert run(monkeypatch, "RHOAIENG-9001") == 1
++        assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert jira.writes == []
+ 
+ 
+@@ -565,6 +565,6 @@ def test_invalid_submission_descriptor_fails_without_writes(case, monkeypatch, c
+     data = yaml.safe_load(path.read_text())
+     data["submission"]["parent"] = {"relation": "link"}
+     path.write_text(yaml.safe_dump(data))
+-    assert run(monkeypatch, "RHOAIENG-9001") == 1
++    assert run(monkeypatch, "RHAISTRAT-9001") == 1
+     assert "link_type" in capsys.readouterr().err
+     assert jira.writes == []
+diff --git a/workloads/rhai-initiative.yaml b/workloads/rhai-initiative.yaml
+index a8d72eb..5bd9850 100644
+--- a/workloads/rhai-initiative.yaml
++++ b/workloads/rhai-initiative.yaml
+@@ -2,9 +2,9 @@ schema_version: 1
+ id: rhai-initiative
+ version: 1
+ source:
+-  project: RHOAIENG
++  project: RHAISTRAT
+   issue_type: Initiative
+-  id_pattern: '^RHOAIENG-\d+$'
++  id_pattern: '^RHAISTRAT-\d+$'
+   attachment_template: '{key}-strategy.md'
+   description_fallback: false
+   ready_labels:
+-- 
+2.55.0
+

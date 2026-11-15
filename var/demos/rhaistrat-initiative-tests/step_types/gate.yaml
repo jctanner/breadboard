@@ -1,0 +1,13 @@
+# Gate step type.
+#
+# report_gate: fails the run unless the JSON report in `report` says
+# "ok": true (scripts/require_ok.py). Markov's shell_exec runs only its
+# `command` through bash and ignores `args`, so gates are a script with the
+# report in its environment rather than shell commands.
+
+report_gate:
+  base: script_exec
+  description: "Fail the run unless a script's JSON report says ok"
+  params:
+    interpreter: python3
+    path: require_ok.py

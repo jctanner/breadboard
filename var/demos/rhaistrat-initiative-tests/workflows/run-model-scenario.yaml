@@ -1,0 +1,122 @@
+# ====================================================================
+# Run one Phase 3 model scenario, from its own Jira reset or a snapshot
+# ====================================================================
+#
+# Like run-scenario, but for the model-backed scenarios: the job runs on the
+# lane's image and strat-creator branch, with the real claude as the agent
+# (or the stub, to rehearse the wiring), and its model calls are billed to
+# the tests' relay project (`relay_project`, per-job relay project).
+#
+# Lanes (plan, Phase 3):
+#   pristine  pipeline-agent:rhaistrat-initiative-tests-2.1.296, branch pr-100:
+#             unmodified code on the qualified Claude Code; only these results
+#             qualify PR #100.
+#   compat    pipeline-agent:rhaistrat-initiative-tests (Claude Code 2.1.318),
+#             branch test/initiative/pr-100/no-claude-version-pin.
+#
+# Called by: hand, after spend approval for the scenario and lane:
+#   markovd-cli runs create var-demos-rhaistrat-initiative-tests \
+#     --workflow run-model-scenario --var scenario=M1 --var lane=pristine \
+#     --var model_agent=claude --wait
+# Vars: scenario (M1 to M7, FX), lane (pristine, compat), model_agent
+#   (claude, or stub for a no-model rehearsal), start_from ("reset", or a
+#   snapshot name to restore: M6 and M7 start from FX's snapshot),
+#   snapshot_after (a label: snapshot Jira once the scenario passed; FX).
+# Writes: RESETS THE JIRA EMULATOR (or restores the snapshot over it), then
+#   what the tools under test write; with snapshot_after, one new snapshot.
+# Spends: with model_agent=claude, the scenario's agent runs (claude-opus-4-6,
+#   the harness pin of strat-creator, rfe-creator and epic-creator).
+#   FX never calls a model.
+# Output: the job report as the fact `scenario_report`, and with
+#   snapshot_after the new snapshot as the fact `snapshot`.
+
+name: run-model-scenario
+description: "Reset Jira and run one Phase 3 model scenario on a lane, billed to the test relay project"
+
+steps:
+
+  - name: reset_jira
+    description: "Reset the Jira emulator: every scenario starts from its own reset"
+    when: "start_from == 'reset'"
+    type: jira_api
+    params:
+      path: /api/admin/reset
+      method: POST
+
+  - name: restore_snapshot
+    description: "Or restore the named snapshot (M6, M7: the M4 fixture); live when the call returns"
+    when: "start_from != 'reset'"
+    type: jira_api
+    params:
+      path: "/api/admin/snapshots/{{ start_from }}/restore"
+      method: POST
+
+  # pongo2 cannot index a map by a var, so each lane sets its own facts.
+  - name: pristine_lane
+    description: "Pristine lane: unmodified pr-100 on Claude Code 2.1.296"
+    when: "lane == 'pristine'"
+    type: set_fact
+    vars:
+      lane_image: "{{ 'pipeline-agent:rhaistrat-initiative-tests-2.1.296' }}"
+      lane_branch: "{{ 'pr-100' }}"
+
+  - name: compat_lane
+    description: "Compatibility lane: the no-version-pin branch on Claude Code 2.1.318"
+    when: "lane == 'compat'"
+    type: set_fact
+    vars:
+      lane_image: "{{ 'pipeline-agent:rhaistrat-initiative-tests' }}"
+      lane_branch: "{{ 'test/initiative/pr-100/no-claude-version-pin' }}"
+
+  - name: describe_job
+    description: "The scenario job: script, arguments, the lane's image, billed to the relay project"
+    # set_fact evaluates each value as an expression: literals are quoted.
+    # job_args has several expressions, so it renders as text (a JSON list).
+    type: set_fact
+    vars:
+      job_path: "{{ 'var/demos/rhaistrat-initiative-tests/scripts/scenario-job.sh' }}"
+      job_args: '["{{ scenario }}", "{{ lane_branch }}", "{{ model_agent }}"]'
+      job_image: "{{ lane_image }}"
+      job_model: "{{ 'claude-opus-4-6' }}"
+      job_experiment: "{{ 'rhaistrat-initiative-tests/phase3' }}"
+      # M2 is two full runs in sequence; each is bounded by the harness's
+      # 90-minute agent timeout.
+      job_timeout_s: "{{ '14400' }}"
+      job_relay: "{{ true }}"
+
+  - name: run_job
+    description: "Submit the scenario job and wait for its report"
+    type: dashboard_job
+    register: job_run
+
+  - name: parse_report
+    description: "Keep the report as a fact"
+    type: set_fact
+    vars:
+      scenario_report: "{{ job_run.stdout | from_json }}"
+
+  - name: require_ok
+    description: "Fail the run unless every check passed and no pinned failure flipped"
+    type: report_gate
+    params:
+      env:
+        # One-expression templates render typed values; env needs a string.
+        REPORT: "{{ scenario_report | to_json }}"
+
+  - name: take_snapshot
+    description: "Snapshot Jira under snapshot_after, only once the scenario passed (FX: the M6/M7 start)"
+    when: "snapshot_after != ''"
+    type: jira_api
+    params:
+      path: /api/admin/snapshots
+      method: POST
+      body:
+        label: "{{ snapshot_after }}"
+    register: snapshot_reply
+
+  - name: keep_snapshot
+    description: "Keep the snapshot's name as a fact, for start_from on M6 and M7"
+    when: "snapshot_after != ''"
+    type: set_fact
+    vars:
+      snapshot: "{{ snapshot_reply.body.name }}"

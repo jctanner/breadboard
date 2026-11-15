@@ -16,6 +16,44 @@ job_setup_ca() {
   git config --global url."https://github.com/".insteadOf "git@github.com:"
 }
 
+# Per-job Model Relay project (src/dashboard/job_overrides.py). When the job
+# names its own relay project, write that project's workload key and an
+# external_account credential for it under the job's home, and point
+# GOOGLE_APPLICATION_CREDENTIALS there instead of the Deployment-mounted
+# Secret. The relay checks the credential's audience against the key's
+# project. The key variable is unset afterwards, so agents never inherit it.
+# Run before job_setup_claude_settings, which reads the Vertex project.
+job_setup_relay_credentials() {
+  [ -n "${PIPELINE_RELAY_PROJECT:-}" ] || return 0
+  if [ -z "${PIPELINE_RELAY_WORKLOAD_KEY:-}" ]; then
+    echo "ERROR: PIPELINE_RELAY_PROJECT is set without PIPELINE_RELAY_WORKLOAD_KEY" >&2
+    return 1
+  fi
+  local dir="$HOME/.config/relay-adc"
+  local token_url="${PIPELINE_RELAY_TOKEN_URL:-http://model-relay.ai-pipeline.svc.cluster.local:8082/v1/token}"
+  (umask 077 && mkdir -p "$dir" && printf '%s' "$PIPELINE_RELAY_WORKLOAD_KEY" > "$dir/workload-key")
+  RELAY_DIR="$dir" RELAY_TOKEN_URL="$token_url" python3 -c "
+import json, os
+d, project = os.environ['RELAY_DIR'], os.environ['PIPELINE_RELAY_PROJECT']
+config = {
+    'type': 'external_account',
+    'audience': f'//iam.googleapis.com/projects/000000000001/locations/global/workloadIdentityPools/{project}/providers/vertex-shim',
+    'subject_token_type': 'urn:ietf:params:oauth:token-type:access_token',
+    'token_url': os.environ['RELAY_TOKEN_URL'],
+    'credential_source': {'file': os.path.join(d, 'workload-key'), 'format': {'type': 'text'}},
+}
+path = os.path.join(d, 'credentials.json')
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, 'w') as f:
+    json.dump(config, f, indent=2)
+"
+  export GOOGLE_APPLICATION_CREDENTIALS="$dir/credentials.json"
+  export GOOGLE_CLOUD_PROJECT="$PIPELINE_RELAY_PROJECT"
+  export ANTHROPIC_VERTEX_PROJECT_ID="$PIPELINE_RELAY_PROJECT"
+  unset PIPELINE_RELAY_WORKLOAD_KEY
+  echo "✓ Model Relay project for this job: $PIPELINE_RELAY_PROJECT (credential $GOOGLE_APPLICATION_CREDENTIALS)"
+}
+
 # Vertex provider settings and the optional Atlassian MCP server in
 # ~/.claude/settings.json. Sets CLAUDE_SETTINGS_FILE.
 job_setup_claude_settings() {

@@ -1091,6 +1091,15 @@ def create_app() -> Flask:
             else:
                 return jsonify({"error": "Missing required field: command, fqn, or prompt"}), 400
 
+            from src.dashboard.job_overrides import validate_job_overrides
+            try:
+                validate_job_overrides(
+                    args, execution=execution, script_job=script is not None,
+                    relay_routed=bool(os.environ.get("PIPELINE_MODEL_RELAY_URL")),
+                )
+            except ValueError as e:
+                return jsonify({"error": str(e)}), 400
+
             orchestrator = get_openshell_orchestrator() if execution == "openshell" else get_orchestrator()
             job = orchestrator.submit_phase_job(
                 phase, issue_key, model, runner, args,
@@ -1346,6 +1355,12 @@ def create_app() -> Flask:
             eval_harness = data.get("eval_harness", "https://github.com/opendatahub-io/agent-eval-harness")
 
             args = {}
+            if data.get("image"):
+                from src.dashboard.job_overrides import job_image
+                try:
+                    args["image"] = job_image({"image": data["image"]})
+                except ValueError as e:
+                    return jsonify({"error": str(e)}), 400
             if data.get("strace"):
                 args["strace"] = True
             if data.get("mlflow") is False:

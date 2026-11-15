@@ -2091,6 +2091,41 @@ No manual model launch, Jira write or host automation. Before/intent/response/
 after and verification archived under
 var/run-data/20261029-strat-workflow-permanent-cutover/; rollout note updated.
 
+## 2026-10-30: first two post-cutover runs inspected
+
+GET-only monitoring finds scheduled pipelines 3007006297 and 3007972625
+(midnight/6 AM New York) both successful, Workflow jobs 8m07s and 7m45s;
+input checks, tests and downstream dashboards all pass. Both excluded 981
+processed RFEs and skipped remaining RHAIRFE-1535 because RHAISTRAT-2405 is
+already rubric-pass. Live Jira confirms the link/label. No acquired keys,
+agent execution or locks; native Workflow/release exits zero. Data main b78befbc
+unchanged. These are no-work/idempotency observations, not new strategy runs.
+
+Fullsend remains enabled on the schedule, next noon New York. Existing reserved
+Vertex provider/profile warning recurs on Fullsend 0.47.1; appended real GitLab
+evidence to the existing pending provider migration task. No fix, paid call or
+remote mutation. Archived 50 files plus verified manifest under
+var/run-data/20261030-strat-post-cutover-monitoring/, configured credentials
+scan zero; native ZIPs, logs, status and Jira/data confirmation retained.
+
+## 2026-10-30: Vertex compatibility follow-up transferred to Jira
+
+Owner requested a Jira issue instead of local-only tracking. Checked AISDLC
+issue types/creation fields, actor and existing Vertex/provider summaries;
+no matching cleanup issue found. Created **AISDLC-541**, Migrate strat-pipeline
+to Fullsend's built-in Vertex provider, as a Task assigned/reported to James
+Tanner, initially New. Description includes both real GitLab warning logs,
+current nonfatal behavior and acceptance criteria preserving service-account
+authentication/renewal, Vertex/model/region and Workflow protections.
+
+Created a Related link to AISDLC-52 and independently verified the link at
+13:43:11 UTC. No status transition or blocking dependency was created; the
+migration issue remains separately resolvable. The old pending ledger task
+was moved to done as transferred, with Jira as the active tracker and links
+updated. Creation/readback/link receipts retained under
+var/run-data/20261030-strat-vertex-provider-jira/. No provider fix, model call,
+production reprocessing or schedule change was performed.
+
 ## 2026-10-28: Retrospective live stdout limitation
 
 Added the owner's observed Fullsend console limitation to the migration note:
@@ -2187,3 +2222,98 @@ pushed, remote/PR head exact and component clean. PR replay example and
 protocol caveat updated/readback-verified. No new live Workflow, review replies,
 thread resolution, merge or deployment.
 [Completed task](../tasks/done/fullsend-8913-waynesun-review.md).
+
+## 2026-10-30 — PR8913 producer state and docs review
+
+Addressed waynesun09 and rh-hemartin review requests. Derive agent queue,
+retry and skip states from actual four-state producer metadata; show attempts
+and reasons. Preserve genuine retries and reject stale quota-wait snapshots.
+Moved detailed logging docs to Claude runtime page. Runtime race93.4%, CLI
+consumer race, lint/vet/links and verified325-event/55-line replay passed.
+Read-only Opus5.5 review completed; final low stale-wait variant and wrap
+fixed/tested. Signed-off34fc739f6 pushed, remote and PR exact head verified;
+PR replay excerpt refreshed/readback verified. No replies, merge or deploy.
+[Task](../tasks/done/fullsend-8913-producer-states-and-docs.md).
+
+## 2026-10-30 — PR8913 sparse-state and retained-allocation bot findings
+
+Reproduced/fixed sparse queued/retry/skip false transitions, preserving wire
+metadata until display reconciliation. Heap regression reproduced101MiB of
+retained padding; clone final bounded strings shared by task/status caches.
+Opus5.5 reviewed both fixes; quota-queue advancement gap corrected/tested.
+Full runtime race93.4%, changed-line approximation100%, CLI race, lint/vet,
+commit hooks and archived325-event/55-line replay pass. Signed-offa812bfcea
+pushed; exact remote/PR head verified, component clean. No replies/thread
+resolution/merge/deployment. Root ledger not committed in this task.
+[Task](../tasks/done/fullsend-8913-sparse-state-and-cache-allocations.md).
+
+## 2026-10-30 — PR8913 fege reconstructed-secret follow-up
+
+Reproduced cleanup reconstructing opaque runner credentials. Fixed raw and
+normalized candidate redaction, progress-only normalized credential aliases,
+and conflicting candidate suppression. Expanded to overlapping/cleanup-altered
+literals after first Opus review. Final Opus5.5 found no material defects.
+Runtime full race93.4%, focused CLI redaction/feedback/consumer race,
+changed-line approximation93.18%, lint/vet/hooks and325-event/55-line archived
+replay passed. Signed-off51095294f pushed, exact origin/PR head verified.
+No review replies/thread resolution/merge/deploy. Root ledger not committed.
+[Task](../tasks/done/fullsend-8913-fege-progress-redaction.md).
+
+## 2026-10-30 — PR8913 upstream rebase and Wayne late-run finding
+
+Conflict-free rebase onto upstream/main25811c9a8; six prior patches identical
+by range-diff and DCO trailers preserved. Inherited gateway review config.
+Verified SDK0.3.314 run-order contract from published types, reproduced/fixed
+late unseen terminal/progress/agent frames stealing current run. Bounded safe
+ordering and named hash watermark survive anonymous restarts; late starts
+cannot expose a hidden generation. Unsafe IDs require explicit authority;
+prior exact hash rejected even when raw ordering text cannot be retained.
+Runtime full race93.6%, CLI targeted race, lint/vet/links,325-event/55-line
+archive replay and final Opus5.5 review passed. Final optional hash hardening
+then passed focused identity/run/visibility race, changed lines100% and hooks.
+Signed-off0540ac169 force-with-lease pushed requiring prior51095294f; exact
+fork/PR head verified, component clean. No replies/merge/deploy, no claim of
+completed new gateway bot review. Root ledger not committed in this task.
+[Task](../tasks/done/fullsend-8913-rebase-and-late-runs.md).
+
+## 2026-10-30 — PR8913 large snapshot cache and sparse task status review
+
+Reproduced30000agentlines rather1500 over20 unchanged1000+500agent snapshots.
+Replaced clear-all with bounded admission and independent lifetime task/run/
+hidden/terminal controls. Retire superseded/finished agent rows; late terminal
+agents cannot refill cache. Preserve optional task tool/status metadata,
+explicit empty clears, pause/resume and terminal/newrun resets; keep result
+bodies excluded. Full runtime race93.6%, changed executable-line coverage100%,
+CLI race, lint/vet/links and325-event/55-line replay passed. Opus5.5 found no
+material defects; adopted scan-cost/doc nits and passed final focused race,
+scoped lint and commit hooks. Signed-off4d59d32e2 pushed normally; exact
+fork/PR head verified, component clean. No reply/resolve/merge/deploy.
+Root ledger not committed.
+[Task](../tasks/done/fullsend-8913-cache-and-task-snapshots.md).
+
+## 2026-10-31 — PR8913 Unicode hardening and independent reconciliation
+
+Owner authorized Unicode hardening and a separate reconciler while preserving
+parser/OnEvent semantics. Removed bidi/invisible/tag controls and normalized
+compatibility forms consistently with caller credential aliases. Extracted
+bounded task/run/status lifecycle and dedup state from renderer I/O; raw
+callbacks, captured bytes and accounting remain unchanged. Opus caught a
+pattern-token composition regression; red tests reproduced and raw+normalized
+scanner passes fixed it, including nil-callback registered literals. A
+superseded raw-padding test hit10m; fixed scan input handling rather than raise
+timeouts. Exact registered padding matches retained, ordinary no-match text
+unchanged. Optimized focused race17.966s, final full runtime193.430s/93.6%, CLI
+race, lint/vet/links and325-event/55-line replay passed. Final Opus no high/
+medium findings; test-gap/doc refinements then passed1.149s focused race.
+Changed executable-line approximation158/158=100%. Signed-offc58eb771f pushed,
+exact origin/PR head verified; no replies/resolve/merge/deploy. Root ledger not
+committed. [Task](../tasks/done/fullsend-8913-unicode-and-reconciler.md).
+
+## 2026-11-02 — PR8913 addressed thread resolution
+
+Owner authorized resolving addressed comments; first attempt was401 before
+any writes. Credentials refreshed by owner, current full thread list fetched
+at unchangedc58eb771f. Resolved15 addressed bot/human threads, verified all
+states. Left7scope objections plus new Wayne status-cache capacity finding
+4437458391 open. Recorded separate open bug; no code/replies/merge/deploy.
+[Resolution task](../tasks/done/fullsend-8913-resolve-review-threads.md).

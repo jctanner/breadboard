@@ -430,7 +430,11 @@ if (K8S_AVAILABLE) {
       document.getElementById('modal-phase').textContent = scriptLabel(job.script) || job.fqn || SKILL_MAP[job.phase] || job.phase || '-';
       document.getElementById('modal-issue').textContent = (job.issue || '-').toUpperCase();
       document.getElementById('modal-model').textContent = job.model || '-';
-      document.getElementById('modal-runner').textContent = job.runner || 'cli';
+      const runnerExtras = [];
+      if (job.image && job.image !== 'pipeline-agent:latest') runnerExtras.push(job.image);
+      if (job.relay_project) runnerExtras.push('relay project ' + job.relay_project);
+      document.getElementById('modal-runner').textContent =
+        (job.runner || 'cli') + (runnerExtras.length ? ' (' + runnerExtras.join(', ') + ')' : '');
       document.getElementById('modal-harness').textContent = job.harness || 'claude-code';
       document.getElementById('modal-execution').textContent = job.execution || 'kubernetes';
       document.getElementById('modal-created').textContent = job.created ? new Date(job.created).toLocaleString() : '-';
@@ -531,6 +535,8 @@ if (K8S_AVAILABLE) {
         api_dump: job.api_dump !== false,
         script: job.script || null,
         mlflow_experiment: job.mlflow_experiment || '',
+        image: job.image || '',
+        relay_project: job.relay_project || '',
       };
 
       // Action buttons
@@ -662,6 +668,11 @@ if (K8S_AVAILABLE) {
   }
 
   function rerunButton(opts) {
+    // A per-job relay project's key is never stored on the job, so such a
+    // job can only be resubmitted through the job API with its key.
+    if (opts && opts.relay_project) {
+      return '<button class="btn-rerun" disabled style="opacity:.5;cursor:not-allowed" title="Uses relay project ' + opts.relay_project + ', whose key is not stored on the job: resubmit it through the job API">Re-run</button>';
+    }
     if (opts && opts.script) {
       return '<button class="btn-rerun" onclick="modalRerun(window._rerunOpts)" title="Submit this script job again with the same settings">Re-run</button>';
     }
@@ -675,6 +686,7 @@ if (K8S_AVAILABLE) {
       script.ref = opts.script.ref;
     }
     const args = { model: opts.model };
+    if (opts.image && opts.image !== 'pipeline-agent:latest') args.image = opts.image;
     if (opts.issue && opts.issue !== 'all') args.issue = opts.issue.toUpperCase();
     if (opts.extra_env && Object.keys(opts.extra_env).length) args.extra_env = opts.extra_env;
     if (opts.mlflow_experiment) args.mlflow_experiment = opts.mlflow_experiment;

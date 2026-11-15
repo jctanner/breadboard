@@ -1,0 +1,64 @@
+# ====================================================================
+# Run one Phase 2 scenario (no model), from its own Jira reset
+# ====================================================================
+#
+# Resets the Jira emulator, then runs scripts/scenario-job.sh in one
+# dashboard script job: it clones strat-creator at `strat_branch` from
+# github.local, seeds Jira, drives strat-creator's own scripts and prints
+# PASS / FAIL / EXPECTED-FAIL lines (scripts/scenarios/<id>.py). The run
+# fails if any check failed or a pinned failure stopped failing (XPASS).
+#
+# Called by: workflows/phase2.yaml for each scenario, or by hand:
+#   markovd-cli runs create var-demos-rhaistrat-initiative-tests \
+#     --workflow run-scenario --var scenario=D7-reg --var strat_branch=pr-100 --wait
+# Vars: scenario (e.g. D7-reg), strat_branch (pr-100 or pr-100-base: the
+#   pristine lane only, per the plan).
+# Writes: RESETS THE JIRA EMULATOR, then the scenario's own tickets and
+#   whatever strat-creator's scripts write. No model call.
+# Output: the job report as the fact `scenario_report`.
+
+name: run-scenario
+description: "Reset Jira and run one Phase 2 scenario in a dashboard job"
+
+steps:
+
+  - name: reset_jira
+    description: "Reset the Jira emulator: every scenario starts from its own reset"
+    type: jira_api
+    params:
+      path: /api/admin/reset
+      method: POST
+
+  - name: describe_job
+    description: "The scenario job: script, its two arguments, image"
+    # set_fact evaluates each value as an expression: literals are quoted.
+    # job_args has two expressions, so it renders as text (a JSON list).
+    type: set_fact
+    vars:
+      job_path: "{{ 'var/demos/rhaistrat-initiative-tests/scripts/scenario-job.sh' }}"
+      job_args: '["{{ scenario }}", "{{ strat_branch }}"]'
+      job_image: "{{ 'pipeline-agent:rhaistrat-initiative-tests-2.1.296' }}"
+      # No model call; the model only sets the job's environment.
+      job_model: "{{ 'claude-haiku-4-5@20251001' }}"
+      job_experiment: "{{ 'rhaistrat-initiative-tests/phase2' }}"
+      job_timeout_s: "{{ '1800' }}"
+      job_relay: "{{ false }}"
+
+  - name: run_job
+    description: "Submit the scenario job and wait for its report"
+    type: dashboard_job
+    register: job_run
+
+  - name: parse_report
+    description: "Keep the report as a fact"
+    type: set_fact
+    vars:
+      scenario_report: "{{ job_run.stdout | from_json }}"
+
+  - name: require_ok
+    description: "Fail the run unless every check passed and no pinned failure flipped"
+    type: report_gate
+    params:
+      env:
+        # One-expression templates render typed values; env needs a string.
+        REPORT: "{{ scenario_report | to_json }}"

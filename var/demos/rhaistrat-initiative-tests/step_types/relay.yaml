@@ -1,0 +1,26 @@
+# Step types for talking to Model Relay.
+#
+# relay_script: one of this directory's scripts/ on the Markov runner, with
+# the relay settings in its environment. The admin key is read from the
+# mounted model-relay-admin Secret, never passed as a value, so it stays out
+# of markovd's logs.
+
+relay_script:
+  base: script_exec
+  description: "A Python script from this directory's scripts/, run on the Markov runner with the relay settings"
+  params:
+    interpreter: python3
+    env:
+      RELAY_ADMIN_URL: "{{ relay_admin_url }}"
+      RELAY_API_URL: "{{ relay_api_url }}"
+      RELAY_PROJECT: "{{ relay_project }}"
+      RELAY_UPSTREAM: "{{ relay_upstream }}"
+      RELAY_CLIENT_KEY: "{{ relay_client_key }}"
+      RELAY_CLIENT_KEY_ID: "{{ relay_client_key_id }}"
+      RELAY_WORKLOAD_KEY: "{{ relay_workload_key }}"
+      RELAY_WORKLOAD_KEY_ID: "{{ relay_workload_key_id }}"
+      RELAY_TOKEN_URL: "{{ relay_token_url }}"
+      RELAY_PROBE_MODEL: "{{ relay_probe_model }}"
+      RELAY_ADMIN_KEY_FILE: /etc/model-relay-admin/admin-api-key
+      RELAY_KEY_FILE: "{{ relay_key_file }}"
+      RELAY_WORKLOAD_KEY_FILE: "{{ relay_workload_key_file }}"

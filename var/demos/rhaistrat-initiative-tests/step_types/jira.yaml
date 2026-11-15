@@ -1,0 +1,30 @@
+# Step types for talking to the Jira emulator.
+#
+# jira_api: one REST call, as in var/demos/end-to-end/step_types/jira_api.yaml.
+# runner_script: one of this directory's scripts/ on the Markov runner, with
+# the Jira settings in its environment. The scripts refuse any non-emulator
+# JIRA_BASE (scripts/jiralib.py require_emulator).
+
+jira_api:
+  base: http_request
+  description: "Jira emulator REST call with basic auth"
+  params:
+    base_url: "{{ jira_base }}"
+    # The emulator's certificate is signed by the cluster's internal CA,
+    # which the runner image doesn't carry.
+    tls_insecure: true
+    basic_auth:
+      username: "{{ jira_user }}"
+      password: "{{ jira_token }}"
+    headers:
+      Accept: "application/json"
+
+runner_script:
+  base: script_exec
+  description: "A Python script from this directory's scripts/, run on the Markov runner with the Jira settings"
+  params:
+    interpreter: python3
+    env:
+      JIRA_BASE: "{{ jira_base }}"
+      JIRA_USER: "{{ jira_user }}"
+      JIRA_TOKEN: "{{ jira_token }}"

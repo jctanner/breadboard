@@ -9,6 +9,7 @@ import re
 from datetime import datetime
 
 from src.dashboard.job_names import build_job_name
+from src.dashboard.job_overrides import job_image, relay_override
 from src.dashboard.job_scripts import script_cmd_args
 
 
@@ -155,6 +156,8 @@ class PipelineOrchestrator:
             "plugins": (job.metadata.annotations or {}).get("plugins", "[]"),
             "script": json.loads((job.metadata.annotations or {}).get("script") or "null"),
             "mlflow_experiment": (job.metadata.annotations or {}).get("mlflow_experiment", ""),
+            "image": (job.metadata.annotations or {}).get("image") or "pipeline-agent:latest",
+            "relay_project": (job.metadata.annotations or {}).get("relay-project", ""),
         }
 
     def get_job_logs(self, job_name: str) -> str:
@@ -341,6 +344,8 @@ class PipelineOrchestrator:
                 annotations={
                     "extra_kwargs": args.get("extra_kwargs") or "",
                     "extra_env": json.dumps(args.get("extra_env") or {}),
+                    "image": job_image(args),
+                    "relay-project": (relay_override(args) or {}).get("project", ""),
                     "fqn": fqn or "",
                     "model": model,
                     "skill_load_mode": skill_load_mode,
@@ -436,7 +441,7 @@ fi
                         containers=[
                             client.V1Container(
                                 name="agent",
-                                image="pipeline-agent:latest",
+                                image=job_image(args),
                                 image_pull_policy="Never",  # Use local image
                                 command=cmd_args,
 
@@ -487,7 +492,7 @@ fi
                     )
                 )
             ),
-            self._vertex_project_env(),
+            self._vertex_project_env(args),
             # Jira config
             client.V1EnvVar(
                 name="JIRA_SERVER",
@@ -542,11 +547,18 @@ fi
             # Without an explicit project, Google's auth library resolves one
             # for external_account credentials through Cloud Resource Manager,
             # which rejects the relay's token before any model call is made.
-            if self.model_relay_project:
+            if self._relay_project(args):
                 env_vars.append(client.V1EnvVar(
                     name="GOOGLE_CLOUD_PROJECT",
-                    value=self.model_relay_project
+                    value=self._relay_project(args)
                 ))
+            # A per-job relay project (job_overrides.py): job_setup.sh writes
+            # the job's own credential from these and points
+            # GOOGLE_APPLICATION_CREDENTIALS at it.
+            override = relay_override(args)
+            if override:
+                env_vars.append(client.V1EnvVar(name="PIPELINE_RELAY_PROJECT", value=override["project"]))
+                env_vars.append(client.V1EnvVar(name="PIPELINE_RELAY_WORKLOAD_KEY", value=override["workload_key"]))
 
         if args.get("mlflow") is not False:
             env_vars.append(client.V1EnvVar(
@@ -610,12 +622,17 @@ fi
             normalized[key] = "" if value is None else str(value)
         return normalized
 
-    def _vertex_project_env(self) -> client.V1EnvVar:
+    def _relay_project(self, args: dict = None) -> str:
+        """The relay project this job's Vertex traffic uses: the job's own, else the dashboard's."""
+        override = relay_override(args)
+        return override["project"] if override else self.model_relay_project
+
+    def _vertex_project_env(self, args: dict = None) -> client.V1EnvVar:
         """Vertex project: the relay's project when routed, else pipeline-secrets."""
-        if self.model_relay_url and self.model_relay_project:
+        if self.model_relay_url and self._relay_project(args):
             return client.V1EnvVar(
                 name="ANTHROPIC_VERTEX_PROJECT_ID",
-                value=self.model_relay_project
+                value=self._relay_project(args)
             )
         return client.V1EnvVar(
             name="ANTHROPIC_VERTEX_PROJECT_ID",
@@ -909,6 +926,7 @@ fi
                     "baseline": baseline or "",
                     "eval_harness": eval_harness,
                     "run_id": run_id,
+                    "image": job_image(args),
                 },
                 labels={
                     "app": "pipeline-agent",
@@ -988,7 +1006,7 @@ fi
                         containers=[
                             client.V1Container(
                                 name="agent",
-                                image="pipeline-agent:latest",
+                                image=job_image(args),
                                 image_pull_policy="Never",
                                 command=cmd_args,
                                 env=self._build_env_vars(

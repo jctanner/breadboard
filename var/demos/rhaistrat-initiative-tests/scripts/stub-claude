@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""stub-claude: a stand-in for `claude` in the R1 and R2 scenarios (no model).
+
+Where it sits: run-strat.sh starts it as the agent (STRAT_CLAUDE_BIN), in the
+clean agent environment, from the agent's copy of the repository
+(phase0/runner-contract.md 5.0). The scenario copies this file into a case
+directory beside a `stub-case.json`; the stub reads its case from there, so
+neither its argv nor its environment carries anything the wrapper did not
+give it.
+
+stub-case.json:
+  {"marker": "<path>",             where to record argv, env and cwd (JSON)
+   "action": "none" | "fixture" | "write",
+   "fixture": "<path to fixture_producer.py>", "fixture_args": [...],
+   "write": {"path": "<path, $VARS expanded>", "text": "<content>"},
+   "exit": <exit code>}
+
+Actions:
+  none     do nothing (R2b, R2d1)
+  fixture  run the R1 fixture producer with this process's environment and
+           working directory (R1, R2d2, R2e); its output goes to stderr
+  write    write one file, e.g. a schema-invalid agent-result.json (R2c)
+
+It writes nothing to stdout, so the stream-json transcript is empty and the
+transcript-error override never applies. The marker records the fixture's
+exit status, so the scenario can tell a fixture failure from a stub exit.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    case = json.loads((HERE / "stub-case.json").read_text())
+    # Secret-looking values are recorded as "<masked>": the scenario checks only their presence.
+    env = {k: "<masked>" if re.search(r"TOKEN|SECRET|PASSWORD|_KEY$", k) else v for k, v in os.environ.items()}
+    marker = {"argv": sys.argv[1:], "cwd": os.getcwd(), "env": env, "action": case["action"],
+              "check_output": shutil.which("fullsend-check-output")}
+    # Record before acting, so a crash in the action still leaves the contract evidence.
+    Path(case["marker"]).write_text(json.dumps(marker, indent=2, sort_keys=True))
+    if case["action"] == "fixture":
+        proc = subprocess.run([sys.executable, case["fixture"], *case.get("fixture_args", [])],
+                              stdout=sys.stderr, stderr=sys.stderr)
+        marker["fixture_rc"] = proc.returncode
+    elif case["action"] == "write":
+        target = Path(os.path.expandvars(case["write"]["path"]))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(case["write"]["text"])
+        marker["wrote"] = str(target)
+    Path(case["marker"]).write_text(json.dumps(marker, indent=2, sort_keys=True))
+    return int(case.get("exit", 0))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

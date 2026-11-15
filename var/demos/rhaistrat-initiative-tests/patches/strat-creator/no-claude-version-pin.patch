@@ -1,0 +1,83 @@
+From 1e572a66d779eb388beab1fcd1ed03683fcc8cdc Mon Sep 17 00:00:00 2001
+From: rhaistrat-initiative-tests <rhaistrat-initiative-tests@breadboard.local>
+Date: Thu, 5 Nov 2026 09:28:06 -0500
+Subject: [PATCH] Test patch: accept any readable Claude Code version
+
+strat-creator requires Claude Code 2.1.296 exactly (check_claude_runtime.py,
+enforced by the plugin's SessionStart hook and strat_freshness_guard).
+Breadboard's rhaistrat-initiative-tests compatibility lane runs the
+pipeline on a newer Claude Code, so this test branch reports the version
+but no longer requires 2.1.296. An unreadable version is still rejected.
+
+Local test branch for the github.local copy only.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../strat-pipeline/scripts/check_claude_runtime.py        | 8 ++++++--
+ scripts/check_claude_runtime.py                           | 8 ++++++--
+ tests/test_pr85_regressions.py                            | 7 ++++---
+ 3 files changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/.fullsend/plugins/strat-pipeline/scripts/check_claude_runtime.py b/.fullsend/plugins/strat-pipeline/scripts/check_claude_runtime.py
+index 581ac40..096224b 100755
+--- a/.fullsend/plugins/strat-pipeline/scripts/check_claude_runtime.py
++++ b/.fullsend/plugins/strat-pipeline/scripts/check_claude_runtime.py
+@@ -10,9 +10,13 @@ QUALIFIED_VERSION = "2.1.296"
+ 
+ 
+ def check(version):
++    # Test patch (Breadboard rhaistrat-initiative-tests, compatibility lane):
++    # report the runtime's version but do not require QUALIFIED_VERSION, so
++    # the pipeline can run on a newer Claude Code. A version that cannot be
++    # read is still rejected.
+     match = re.match(r"^(\d+\.\d+\.\d+)\b", version.strip())
+-    if not match or match[1] != QUALIFIED_VERSION:
+-        raise ValueError(f"S1 requires qualified Claude Code {QUALIFIED_VERSION}; got {version.strip()!r}")
++    if not match:
++        raise ValueError(f"S1 requires a readable Claude Code version; got {version.strip()!r}")
+     return match[1]
+ 
+ 
+diff --git a/scripts/check_claude_runtime.py b/scripts/check_claude_runtime.py
+index 581ac40..096224b 100755
+--- a/scripts/check_claude_runtime.py
++++ b/scripts/check_claude_runtime.py
+@@ -10,9 +10,13 @@ QUALIFIED_VERSION = "2.1.296"
+ 
+ 
+ def check(version):
++    # Test patch (Breadboard rhaistrat-initiative-tests, compatibility lane):
++    # report the runtime's version but do not require QUALIFIED_VERSION, so
++    # the pipeline can run on a newer Claude Code. A version that cannot be
++    # read is still rejected.
+     match = re.match(r"^(\d+\.\d+\.\d+)\b", version.strip())
+-    if not match or match[1] != QUALIFIED_VERSION:
+-        raise ValueError(f"S1 requires qualified Claude Code {QUALIFIED_VERSION}; got {version.strip()!r}")
++    if not match:
++        raise ValueError(f"S1 requires a readable Claude Code version; got {version.strip()!r}")
+     return match[1]
+ 
+ 
+diff --git a/tests/test_pr85_regressions.py b/tests/test_pr85_regressions.py
+index 9b472e9..bb0c86c 100644
+--- a/tests/test_pr85_regressions.py
++++ b/tests/test_pr85_regressions.py
+@@ -136,11 +136,12 @@ def test_failed_handoff_retains_progress_without_following_symlinks(tmp_path):
+ 
+ 
+ def test_runtime_qualification_rejects_untested_versions():
++    # Test patch: any readable version is accepted; an unreadable one is not.
+     from check_claude_runtime import check
+     assert check("2.1.296 (Claude Code)") == "2.1.296"
+-    for version in ["2.1.286", "2.1.295", "2.1.300", "unknown"]:
+-        with pytest.raises(ValueError):
+-            check(version)
++    assert check("2.1.318 (Claude Code)") == "2.1.318"
++    with pytest.raises(ValueError):
++        check("unknown")
+ 
+ 
+ def test_short_refinement_hook_never_requests_live_jira(tmp_path, monkeypatch):
+-- 
+2.55.0
+

@@ -1,0 +1,76 @@
+# ====================================================================
+# Preflight: Jira emulator capability probes (plan Phase 0.3)
+# ====================================================================
+#
+# Checks that the Jira emulator can do everything strat-creator PR #100,
+# rfe-creator and epic-creator (main and PR #40) need, before any scenario
+# relies on it. The capability list comes from the Phase 0.2 inventories in
+# phase0/.
+#
+# Called by: main, or directly with --workflow preflight-emulator.
+# Calls: scripts/preflight_emulator.py (runner_script).
+# Writes: snapshots the emulator database (backup_before_reset), then
+#   RESETS THE JIRA EMULATOR (all data is lost), then creates its own
+#   test tickets. No model calls, no other service.
+# Output: the report, as the fact `preflight`, and as JSON under
+#   /app/artifacts/rhaistrat-initiative-tests/preflight/<run id>.json.
+#
+# A probe that fails is a capability gap to bridge (fix the emulator or stub
+# the boundary), not a failed run. The run fails only if the probe script
+# itself crashes before reporting.
+
+name: preflight-emulator
+description: "Reset the Jira emulator and probe every capability the tests need"
+
+steps:
+
+  # --- Back up -------------------------------------------------------------
+
+  - name: backup_before_reset
+    description: "Snapshot the emulator database first, so the data the reset wipes can be restored"
+    # Restore with POST /api/admin/snapshots/<name>/restore; the restored
+    # database and attachment files are live when the call returns (P-10 and
+    # P-18, fixed in the emulator on 2026-11-05).
+    type: jira_api
+    params:
+      path: /api/admin/snapshots
+      method: POST
+      body:
+        label: "before-preflight-{{ markov_run_id }}"
+    register: backup
+
+  # --- Probe ---------------------------------------------------------------
+
+  - name: probe_emulator
+    description: "Reset the emulator, seed probe tickets, run every capability probe"
+    type: runner_script
+    params:
+      path: preflight_emulator.py
+    register: probe_run
+
+  # --- Report --------------------------------------------------------------
+
+  - name: parse_report
+    description: "Keep the report as a fact, so markovd-cli runs get shows it"
+    type: set_fact
+    vars:
+      preflight: "{{ probe_run.stdout | from_json }}"
+
+  - name: save_report
+    description: "Save the report next to job artifacts for the findings log"
+    type: write_file
+    params:
+      path: "/app/artifacts/rhaistrat-initiative-tests/preflight/{{ markov_run_id }}.json"
+      content: "{{ preflight }}"
+      mode: "0664"
+      dir_mode: "2775"
+
+  - name: summarize
+    description: "Print the probe totals and the gap list in the run log"
+    type: shell_exec
+    params:
+      # shell_exec runs only `command` (through bash); the text is in it.
+      command: |
+        cat <<'SUMMARY'
+        preflight: {{ preflight.summary.ok }}/{{ preflight.summary.total }} probes ok; gaps: {{ preflight.summary.gaps | join:', ' }}
+        SUMMARY

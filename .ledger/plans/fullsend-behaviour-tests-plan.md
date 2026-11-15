@@ -415,8 +415,7 @@ features holding the 12 failures were rerun after each round of fixes:
 
 **Fixes.**
 
-- Emulator, local commit `c1190a9`, on top of the unpushed `316dc3c` and
-  `cac7be3`. It holds eight fidelity fixes, each recorded in the emulator's
+- Emulator commit `c1190a9`, on top of `316dc3c` and `cac7be3`. It holds eight fidelity fixes, each recorded in the emulator's
   `docs/bugs/fixed/`. Full suite: 1066 passed.
 - Agents 0006: the retro and prioritize ops libraries address the
   configured GitHub host.
@@ -431,9 +430,11 @@ features holding the 12 failures were rerun after each round of fixes:
   `.ledger/bugs/open/fullsend-readonly-repo-chown-kubernetes-driver.md`;
   it is not filed and awaits review.
 
+**Whole-tier confirmation.** On the final stack (emulator `c1190a9` and bb
+`95a139904`, both pushed), the full T2 tier ran at concurrency 1. All 34
+scenarios passed: 290 steps passed, 25 were skipped, and none failed. It took
+2 h 4 min. The chown issue is filed separately, outside this session.
+
 **Still to do.**
 
-- A whole-tier T2 run on the final stack. The 12 scenarios outside the 7
-  rerun features passed in the full run, before these fixes.
 - T2 at concurrency 4.
-- Pushing the emulator and bb commits, on the owner's go.

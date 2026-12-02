@@ -492,11 +492,6 @@ host-rebuild-observatory: ## Rebuild and redeploy Observatory on host
 	kubectl rollout status deployment/observatory -n ai-pipeline --timeout=120s
 	@echo "✓ Observatory rebuilt and redeployed"
 
-host-observatory-relay-key: ## Provision (or with ROTATE=1, rotate) Observatory's Model Relay project and key Secret
-	python3 deploy/scripts/observatory-relay-key.py $(if $(ROTATE),--rotate,)
-	kubectl rollout restart deployment/observatory -n ai-pipeline
-	kubectl rollout status deployment/observatory -n ai-pipeline --timeout=120s
-
 host-logs-observatory: ## Follow Observatory logs on host
 	kubectl logs -n ai-pipeline -l app=observatory -f
 
@@ -527,6 +522,16 @@ host-rebuild-relay: ## Rebuild and redeploy Model Relay on host
 	kubectl rollout restart deployment/model-relay -n ai-pipeline
 	kubectl rollout status deployment/model-relay -n ai-pipeline --timeout=180s
 	@echo "✓ Model Relay rebuilt and redeployed"
+
+host-relay-clients: ## Seed Model Relay projects, client keys and their Secrets (ROTATE=1 issues new keys)
+	python3 deploy/scripts/relay-clients.py seed $(if $(ROTATE),--rotate,)
+
+host-relay-assign: ## Point all Breadboard relay projects at an upstream account: UPSTREAM=<account-id>
+	@test -n "$(UPSTREAM)" || { echo "usage: make host-relay-assign UPSTREAM=<account-id>"; exit 2; }
+	python3 deploy/scripts/relay-clients.py assign "$(UPSTREAM)"
+
+host-relay-status: ## Show Breadboard relay projects' upstream and client key Secrets
+	python3 deploy/scripts/relay-clients.py status
 
 host-relay-admin-key: ## Print the Model Relay admin console key
 	@kubectl get secret model-relay-admin -n ai-pipeline -o jsonpath='{.data.admin-api-key}' | base64 -d; echo

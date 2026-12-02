@@ -95,9 +95,10 @@ spec:
         env:
         # The chat agent calls the Messages API through Model Relay (relay
         # project `observatory`); it holds no Google credential. The key
-        # Secret is created by deploy/scripts/observatory-relay-key.py
-        # (make host-observatory-relay-key) once the relay's upstream account
-        # exists, so it is optional here: without it chat is unavailable.
+        # Secret is created by deploy/scripts/relay-clients.py (deploy-all,
+        # or make host-relay-clients); it is optional here so Observatory
+        # starts before the relay is seeded. Chat works once the project has
+        # an upstream account (make host-relay-assign UPSTREAM=<account>).
         - name: ANTHROPIC_BASE_URL
           value: http://model-relay.ai-pipeline.svc.cluster.local:8080
         - name: OBSERVATORY_ANTHROPIC_API_KEY

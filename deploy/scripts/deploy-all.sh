@@ -173,6 +173,10 @@ echo ""
 # Deploy Model Relay (mock backend until accounts are connected)
 echo "Deploying Model Relay..."
 bash "${SCRIPT_DIR}/27-deploy-model-relay.sh"
+# All agentic traffic goes through the relay. Seed its projects, client keys
+# and their Secrets now; the projects have no upstream account until an
+# operator creates one and runs `make host-relay-assign UPSTREAM=<account>`.
+python3 "${SCRIPT_DIR}/relay-clients.py" seed
 echo ""
 
 # Deploy the webhook sink

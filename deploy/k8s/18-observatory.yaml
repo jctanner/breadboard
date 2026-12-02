@@ -27,7 +27,7 @@ stringData:
   OBSERVATORY_GITLAB_TOKEN: ""
   OBSERVATORY_GITHUB_TOKEN: ""
   OBSERVATORY_API_KEY: "observatory-dev-key"
-  OBSERVATORY_CHAT_MODEL: "claude-sonnet-4-5"
+  OBSERVATORY_CHAT_MODEL: "claude-sonnet-5-5"
 ---
 # Service for Observatory
 apiVersion: v1
@@ -93,15 +93,19 @@ spec:
           protocol: TCP
 
         env:
-        - name: GOOGLE_APPLICATION_CREDENTIALS
-          value: /var/run/secrets/gcp/credentials.json
-        - name: OBSERVATORY_ANTHROPIC_VERTEX_PROJECT_ID
+        # The chat agent calls the Messages API through Model Relay (relay
+        # project `observatory`); it holds no Google credential. The key
+        # Secret is created by deploy/scripts/observatory-relay-key.py
+        # (make host-observatory-relay-key) once the relay's upstream account
+        # exists, so it is optional here: without it chat is unavailable.
+        - name: ANTHROPIC_BASE_URL
+          value: http://model-relay.ai-pipeline.svc.cluster.local:8080
+        - name: OBSERVATORY_ANTHROPIC_API_KEY
           valueFrom:
             secretKeyRef:
-              name: pipeline-secrets
-              key: ANTHROPIC_VERTEX_PROJECT_ID
-        - name: OBSERVATORY_CLOUD_ML_REGION
-          value: global
+              name: observatory-relay
+              key: api-key
+              optional: true
 
         envFrom:
         - configMapRef:
@@ -117,9 +121,6 @@ spec:
           readOnly: true
         - name: artifacts
           mountPath: /app/artifacts
-          readOnly: true
-        - name: gcp-credentials
-          mountPath: /var/run/secrets/gcp
           readOnly: true
 
         resources:
@@ -158,7 +159,3 @@ spec:
       - name: artifacts
         persistentVolumeClaim:
           claimName: pipeline-artifacts
-      - name: gcp-credentials
-        secret:
-          secretName: gcp-credentials
-          optional: true

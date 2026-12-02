@@ -276,10 +276,28 @@ sudo rm <that file> && sudo update-ca-trust
    `checkouts/workflow-dojo` is left on disk (ignored).
 3. **Credential secrets not created by the deploy** — jtanner:
    `gcp-credentials` (`deploy/scripts/11-create-gcp-credentials-secret.sh`
-   from ADC; used directly against Google by Observatory, the Actions runner
-   and the job template), `gcp-credentials-google-adc`,
-   `fullsend-strategy-jira`. `observatory-secrets` was recreated with manifest
-   defaults; re-enter `OBSERVATORY_API_KEY`/chat model if it had real values.
+   from ADC; still used directly against Google by the Actions runner for
+   repos on the Vertex route, the job template and the direct-token smoke),
+   `fullsend-strategy-jira`. `gcp-credentials-google-adc` is an unmounted
+   copy and can be skipped. `observatory-secrets` was recreated with manifest
+   defaults; re-enter `OBSERVATORY_API_KEY` if it had a real value.
+   **Observatory moved to Model Relay (2026-12-02, jtanner's request).** Relay
+   project `observatory` (default upstream `gcp-strat-creator-evals`); key in
+   Secret `observatory-relay` via new `deploy/scripts/observatory-relay-key.py`
+   / `make host-observatory-relay-key`; the manifest sets
+   `ANTHROPIC_BASE_URL` to the relay and drops the Google mount, the Vertex
+   project and `GOOGLE_APPLICATION_CREDENTIALS`; chat model default now
+   `claude-sonnet-5-5`. Chat first failed: the relay accepted only
+   `anthropic-version: 2023-06-01`, and Observatory's SDK 2.16 sends
+   `2026-10-21`. Fixed in `checkouts/model-relay` on local branch
+   `fix/forward-client-anthropic-version` (7e977e4, 6add178, a31e438; not
+   pushed): Messages clients' versions are forwarded as sent, and on Vertex
+   upstreams also put in the body, mapping `2023-06-01` to
+   `vertex-2023-10-16` (Vertex answers "Invalid API version" otherwise and
+   rejects a body/header mismatch). Relay `/data` backed up before each of
+   the three redeploys: `backups/cc136-20261202-relay-pre-version-fix/`.
+   Verified live: Messages 2023-06-01 and 2026-10-21 (plain and streaming),
+   Vertex interface (Opus 5.5), Observatory chat end to end.
 4. **Fullsend runtime conformance — passed 2026-12-02.**
    `24-run-conformance-triage.sh` (dummy runtime, no model): run 1 on
    `fullsend-dev/triage-target` concluded success on `fullsend-agent-runner`;

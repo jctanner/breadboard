@@ -492,6 +492,11 @@ host-rebuild-observatory: ## Rebuild and redeploy Observatory on host
 	kubectl rollout status deployment/observatory -n ai-pipeline --timeout=120s
 	@echo "✓ Observatory rebuilt and redeployed"
 
+host-observatory-relay-key: ## Provision (or with ROTATE=1, rotate) Observatory's Model Relay project and key Secret
+	python3 deploy/scripts/observatory-relay-key.py $(if $(ROTATE),--rotate,)
+	kubectl rollout restart deployment/observatory -n ai-pipeline
+	kubectl rollout status deployment/observatory -n ai-pipeline --timeout=120s
+
 host-logs-observatory: ## Follow Observatory logs on host
 	kubectl logs -n ai-pipeline -l app=observatory -f
 

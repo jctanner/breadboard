@@ -68,6 +68,23 @@ Port 8082 is opened by `SHIM_MOCK_ADC_KEY_ID`, which deliberately names no
 registry key, so the keyless metadata token endpoint on that port issues
 nothing; only workload-key exchange works.
 
+## Observatory
+
+Observatory's chat agent calls the Messages API through the relay: its
+Deployment sets `ANTHROPIC_BASE_URL` to the relay's port 8080 and reads
+`OBSERVATORY_ANTHROPIC_API_KEY` from the `observatory-relay` Secret. It holds
+no Google credential. `make host-observatory-relay-key` (with `ROTATE=1` to
+force a new key) creates relay project `observatory`, routed to the upstream
+account in `OBSERVATORY_RELAY_UPSTREAM` (default `gcp-strat-creator-evals`),
+and keeps a 90-day key in that Secret, replacing it when it stops working or
+nears expiry. Run it after the upstream account exists; until then chat is
+unavailable and the rest of Observatory works.
+
+The relay forwards each Messages client's `anthropic-version` header as sent,
+so current SDKs (which send newer versions than `2023-06-01`) work. On Vertex
+upstreams the version also goes in the request body, where Vertex names
+`2023-06-01` as `vertex-2023-10-16`.
+
 ## Configuration
 
 - `SHIM_BACKEND=mock`: the bootstrap `default` profile is a simulator. Connect

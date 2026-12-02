@@ -305,7 +305,9 @@ BREADBOARD_DOMAIN ?= local
 BREADBOARD_SPLIT_DNS ?= 0
 BREADBOARD_UPDATE_HOSTS ?= 0
 FORCE_REBUILD ?= 1
-export BREADBOARD_DOMAIN BREADBOARD_SPLIT_DNS BREADBOARD_UPDATE_HOSTS FORCE_REBUILD
+# published (pinned GHCR releases) or local (build from checkouts); see docs/releases.md
+BREADBOARD_IMAGE_SOURCE ?= published
+export BREADBOARD_DOMAIN BREADBOARD_SPLIT_DNS BREADBOARD_UPDATE_HOSTS FORCE_REBUILD BREADBOARD_IMAGE_SOURCE
 
 host-install-k3s: ## Install K3s on host with /data auto-detection
 	sudo bash deploy/scripts/01-install-k3s-host.sh
@@ -314,7 +316,7 @@ host-kubeconfig: ## Install protected user kubeconfig and configure Bash selecti
 	bash deploy/scripts/host-kubeconfig.sh
 
 host-deploy-all: ## Run full deployment from scratch on host
-	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" bash deploy/scripts/deploy-all.sh
+	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
 
 host-rebuild-prereqs: ## Install cert-manager, namespace, CA, secrets, storage, and RBAC on host
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/02-install-cert-manager.sh
@@ -333,7 +335,7 @@ host-conformance: ## Run the Fullsend conformance triage and leave an evidence f
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/24-run-conformance-triage.sh
 
 host-conformance-all: ## Deploy, reset conformance state, then run the triage (prompts)
-	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" bash deploy/scripts/deploy-all.sh
+	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/25-reset-conformance.sh
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/24-run-conformance-triage.sh
 
@@ -691,7 +693,7 @@ host-reset: ## Delete namespace and reinstall on host (WARNING: destructive)
 	@echo "WARNING: This will delete the ai-pipeline namespace and all resources!"
 	@read -p "Are you sure? (yes/no): " confirm && [ "$$confirm" = "yes" ]
 	kubectl delete namespace ai-pipeline || true
-	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" bash deploy/scripts/deploy-all.sh
+	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
 
 ##@ Lima: Apple Silicon VM (vz + Rosetta)
 

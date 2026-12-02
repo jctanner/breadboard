@@ -71,7 +71,7 @@ spec:
             # Every outcome is audited to the pod's log as a JSON line with no
             # secret in it.
             - name: FULLSEND_ALLOWED_ORGS
-              value: fullsend-dev,experiment,halfsend
+              value: fullsend-dev,experiment,halfsend,demos
             - name: FULLSEND_PER_REPO_WIF_REPOS
               value: ""
             - name: FULLSEND_ALLOWED_WORKFLOW_FILES

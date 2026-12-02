@@ -560,3 +560,9 @@ Review → fix bot names (2026-12-02, jtanner: "lets do it"):
   `fullsend-coder` and their bots exist, `fullsend-code` is gone; conformance
   run 139 passed 10/10 with triage still `fullsend-triage[bot]`. Not yet
   exercised: an actual review → changes-requested → fix run.
+- Mint: `demos` added to `FULLSEND_ALLOWED_ORGS` (24-fullsend-mint-dev.yaml;
+  `mint-pool.py` keeps other entries), mint redeployed with
+  `18-deploy-fullsend-mint-dev.sh`, live value
+  `fullsend-dev,experiment,halfsend,demos`; dummy conformance run 142 passed
+  10/10. The `demos` org did not exist in the emulator yet; dashboard
+  onboarding of a `demos/<repo>` installs the Fullsend Apps on it.

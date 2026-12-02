@@ -115,19 +115,21 @@ spec:
         # from a repository that has not been set up yet.
         - name: FULLSEND_MINT_URL
           value: https://fullsend-mint-dev.ai-pipeline.svc.cluster.local:8080
-        - name: FULLSEND_GCP_PROJECT_ID
+        # Onboarded repositories run their agents through Model Relay
+        # (Fullsend's inference.gateway route with api-key auth), never
+        # direct Vertex. The key is the relay's fullsend-agents client key,
+        # written by deploy/scripts/relay-clients.py; onboarding sets it as
+        # each repository's FULLSEND_INFERENCE_GATEWAY_API_KEY secret.
+        - name: FULLSEND_INFERENCE_GATEWAY_URL
+          value: https://relay-api.local
+        - name: FULLSEND_INFERENCE_GATEWAY_API_KEY
           valueFrom:
             secretKeyRef:
-              name: pipeline-secrets
-              key: ANTHROPIC_VERTEX_PROJECT_ID
+              name: fullsend-model-relay-key
+              key: api-key
               optional: true
-        # This stack reaches Vertex with mounted credentials rather than
-        # Workload Identity Federation — the setup-gcp step says so on every
-        # run — but the CLI requires the flag regardless. A placeholder keeps
-        # the install shape correct; it is not a usable WIF provider and is
-        # named so nobody reads it as one.
-        - name: FULLSEND_GCP_WIF_PROVIDER
-          value: projects/000/locations/global/workloadIdentityPools/not-used-here/providers/not-used-here
+        - name: FULLSEND_ONBOARD_MODEL
+          value: gateway/claude-opus-5-5
         # The onboarding App: id, installation id and private key as files in
         # a mounted Secret written by seed-onboarding-app.py. Files rather
         # than environment values so a stack seeded after the pod started
@@ -180,7 +182,9 @@ spec:
           mountPath: /app/artifacts
         - name: context
           mountPath: /app/.context
-        # Mount GCP credentials
+        # The relay credential (external_account file plus workload key),
+        # copied into OpenShell job sandboxes. No direct Google credential:
+        # all model traffic goes through Model Relay.
         - name: gcp-credentials
           mountPath: /home/pipelineagent/.config/gcloud
           readOnly: true
@@ -233,7 +237,7 @@ spec:
           claimName: pipeline-context
       - name: gcp-credentials
         secret:
-          secretName: gcp-credentials
+          secretName: gcp-credentials-relay
           optional: true
       # Optional: a stack seeded without the App falls back to the admin
       # token and says so.

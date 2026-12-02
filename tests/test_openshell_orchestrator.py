@@ -123,5 +123,51 @@ class OpenShellCleanupTests(unittest.TestCase):
             self.assertTrue(client.closed)
 
 
+
+class OpenShellRelayTests(unittest.TestCase):
+    """All model traffic from OpenShell jobs goes through Model Relay."""
+
+    RELAY_ENV = {
+        "PIPELINE_MODEL_RELAY_URL": "http://model-relay.ai-pipeline.svc.cluster.local:8080/v1",
+        "PIPELINE_MODEL_RELAY_PROJECT": "breadboard",
+        "ANTHROPIC_VERTEX_PROJECT_ID": "real-google-project",
+        "CLAUDE_CODE_USE_VERTEX": "1",
+    }
+
+    def test_environment_targets_the_relay_project(self):
+        orchestrator = OpenShellOrchestrator.__new__(OpenShellOrchestrator)
+        with mock.patch.dict(openshell_module.os.environ, self.RELAY_ENV, clear=True):
+            environment = orchestrator._environment({}, "bb-os-test", "skill", "claude-sonnet-5-5", "cli", "claude-code")
+        self.assertEqual(environment["ANTHROPIC_VERTEX_BASE_URL"], self.RELAY_ENV["PIPELINE_MODEL_RELAY_URL"])
+        self.assertEqual(environment["ANTHROPIC_VERTEX_PROJECT_ID"], "breadboard")
+        self.assertEqual(environment["GOOGLE_CLOUD_PROJECT"], "breadboard")
+
+    def test_relay_credential_is_copied_with_its_workload_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "workload-key").write_text("sk-oai-fixture")
+            (root / "credentials.json").write_text(
+                '{"type": "external_account", "token_url": "http://relay:8082/v1/token",'
+                f' "credential_source": {{"file": "{root}/workload-key", "format": {{"type": "text"}}}}}}'
+            )
+            files = OpenShellOrchestrator._credential_files(
+                str(root / "credentials.json"), "/sandbox/.config/gcloud/credentials.json")
+        paths = dict(files)
+        self.assertEqual(sorted(paths), ["/sandbox/.config/gcloud/credentials.json", "/sandbox/.config/gcloud/workload-key"])
+        self.assertEqual(paths["/sandbox/.config/gcloud/workload-key"], b"sk-oai-fixture")
+        import json
+        credential = json.loads(paths["/sandbox/.config/gcloud/credentials.json"])
+        self.assertEqual(credential["credential_source"]["file"], "/sandbox/.config/gcloud/workload-key")
+
+    @unittest.skipUnless(openshell_module.OPEN_SHELL_AVAILABLE, "OpenShell SDK not installed")
+    def test_sandbox_policy_has_no_direct_provider_egress(self):
+        orchestrator = OpenShellOrchestrator.__new__(OpenShellOrchestrator)
+        spec = orchestrator._spec({})
+        hosts = [e.host for rule in spec.policy.network_policies.values() for e in rule.endpoints]
+        self.assertFalse([h for h in hosts if "googleapis" in h or "anthropic.com" in h], hosts)
+        ports = [p for rule in spec.policy.network_policies.values() for e in rule.endpoints for p in e.ports]
+        self.assertIn(8082, ports)
+
+
 if __name__ == "__main__":
     unittest.main()

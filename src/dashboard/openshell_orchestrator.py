@@ -180,8 +180,45 @@ class OpenShellOrchestrator:
             environment["ENABLE_STRACE"] = "1"
         # Wrappers configure API capture with OTEL_LOG_RAW_API_BODIES.
         # ANTHROPIC_LOG is an SDK log level, not an output directory.
+        # All model traffic goes through Model Relay, as for Kubernetes jobs:
+        # Claude Code's Vertex client targets the relay, and the relay project
+        # stands in for the Google project (GOOGLE_CLOUD_PROJECT stops the
+        # auth library asking Cloud Resource Manager, which would refuse the
+        # relay's token).
+        relay_url = os.environ.get("PIPELINE_MODEL_RELAY_URL", "")
+        relay_project = os.environ.get("PIPELINE_MODEL_RELAY_PROJECT", "")
+        if relay_url and relay_project:
+            environment["ANTHROPIC_VERTEX_BASE_URL"] = relay_url
+            environment["ANTHROPIC_VERTEX_PROJECT_ID"] = relay_project
+            environment["GOOGLE_CLOUD_PROJECT"] = relay_project
         environment.update(PipelineOrchestrator._normalize_extra_env(args.get("extra_env")))
         return environment
+
+    @staticmethod
+    def _credential_files(credentials_path: str, sandbox_credentials: str) -> list[tuple[str, bytes]]:
+        """The files to place in the sandbox for the dashboard's credential.
+
+        The relay credential is an external_account file naming its workload
+        key by absolute path, so the key is copied beside it and the path is
+        rewritten to the sandbox's location.
+        """
+        raw = Path(credentials_path).read_bytes()
+        try:
+            credential = json.loads(raw)
+        except ValueError:
+            return [(sandbox_credentials, raw)]
+        source = (credential.get("credential_source") or {}).get("file")
+        if credential.get("type") != "external_account" or not source:
+            return [(sandbox_credentials, raw)]
+        key_path = Path(source)
+        if not key_path.is_absolute():
+            key_path = Path(credentials_path).parent / key_path
+        sandbox_key = str(Path(sandbox_credentials).parent / key_path.name)
+        credential["credential_source"]["file"] = sandbox_key
+        return [
+            (sandbox_credentials, json.dumps(credential, indent=2).encode()),
+            (sandbox_key, key_path.read_bytes()),
+        ]
 
     @staticmethod
     def _driver_config() -> Struct:
@@ -244,16 +281,12 @@ class OpenShellOrchestrator:
             landlock=sandbox_pb2.LandlockPolicy(compatibility="best_effort"),
         )
 
-        # OpenShell starts with deny-by-default egress. These are the only
-        # destinations required by the pipeline-agent job: Google OAuth and
-        # Vertex for Claude, plus the isolated in-cluster services used by
-        # skills and telemetry. Keep the policy host-scoped and port-scoped;
-        # all other destinations remain denied.
-        google_endpoints = (
-            "oauth2.googleapis.com",
-            "aiplatform.googleapis.com",
-            "us-east5-aiplatform.googleapis.com",
-        )
+        # OpenShell starts with deny-by-default egress. The pipeline-agent job
+        # needs only the isolated in-cluster services: Model Relay for every
+        # model call (8080, and 8082 for its token exchange), plus the
+        # services used by skills and telemetry. There is deliberately no
+        # direct Google or Anthropic egress: all model traffic goes through
+        # the relay. Keep the policy host-scoped and port-scoped.
         internal_endpoints = ("**.ai-pipeline.svc.cluster.local",)
         network_binaries = (
             "/usr/local/bin/claude",
@@ -265,19 +298,19 @@ class OpenShellOrchestrator:
             "/usr/lib/git-core/git-remote-https",
         )
         for policy_name, hosts, ports in (
-            ("google-ai", google_endpoints, (443,)),
-            ("pipeline-services", internal_endpoints, (80, 443, 5000, 8000, 8080, 8081)),
+            ("pipeline-services", internal_endpoints, (80, 443, 5000, 8000, 8080, 8081, 8082)),
         ):
             rule = policy.network_policies[policy_name]
             rule.name = policy_name
             for path in network_binaries:
                 rule.binaries.add(path=path)
             for host in hosts:
+                # OpenShell 0.1.4 made enforcement and access enums.
                 endpoint = rule.endpoints.add(
                     host=host,
                     protocol="rest",
-                    enforcement="enforce",
-                    access="full",
+                    enforcement=sandbox_pb2.NETWORK_ENFORCEMENT_MODE_ENFORCE,
+                    access=sandbox_pb2.NETWORK_ACCESS_PRESET_FULL,
                 )
                 endpoint.ports.extend(ports)
 
@@ -431,34 +464,35 @@ class OpenShellOrchestrator:
             )
             if Path(credentials_path).is_file():
                 sandbox_credentials = environment["GOOGLE_APPLICATION_CREDENTIALS"]
-                copy_result = client.exec(
-                    sandbox.id,
-                    [
-                        "/bin/bash",
-                        "-lc",
-                        "mkdir -p {directory} && cat > {path} && chmod 600 {path}".format(
-                            directory=shlex.quote(str(Path(sandbox_credentials).parent)),
-                            path=shlex.quote(sandbox_credentials),
-                        ),
-                    ],
-                    stdin=Path(credentials_path).read_bytes(),
-                    timeout_seconds=30,
-                )
-                if copy_result.exit_code != 0:
-                    raise RuntimeError(
-                        "OpenShell could not copy the Vertex credential into the sandbox: "
-                        f"{copy_result.stderr or copy_result.stdout}"
+                for sandbox_path, content in self._credential_files(credentials_path, sandbox_credentials):
+                    copy_result = client.exec(
+                        sandbox.id,
+                        [
+                            "/bin/bash",
+                            "-lc",
+                            "mkdir -p {directory} && cat > {path} && chmod 600 {path}".format(
+                                directory=shlex.quote(str(Path(sandbox_path).parent)),
+                                path=shlex.quote(sandbox_path),
+                            ),
+                        ],
+                        stdin=content,
+                        timeout_seconds=30,
                     )
-                verify_result = client.exec(
-                    sandbox.id,
-                    ["/bin/bash", "-lc", f"test -s {shlex.quote(sandbox_credentials)}"],
-                    timeout_seconds=30,
-                )
-                if verify_result.exit_code != 0:
-                    raise RuntimeError(
-                        "OpenShell credential copy completed without a readable credential file "
-                        f"at {sandbox_credentials}"
+                    if copy_result.exit_code != 0:
+                        raise RuntimeError(
+                            "OpenShell could not copy the Vertex credential into the sandbox: "
+                            f"{copy_result.stderr or copy_result.stdout}"
+                        )
+                    verify_result = client.exec(
+                        sandbox.id,
+                        ["/bin/bash", "-lc", f"test -s {shlex.quote(sandbox_path)}"],
+                        timeout_seconds=30,
                     )
+                    if verify_result.exit_code != 0:
+                        raise RuntimeError(
+                            "OpenShell credential copy completed without a readable credential file "
+                            f"at {sandbox_path}"
+                        )
             elif environment.get("CLAUDE_CODE_USE_VERTEX") == "1":
                 raise RuntimeError(
                     "Vertex is enabled but the dashboard credential file is unavailable: "

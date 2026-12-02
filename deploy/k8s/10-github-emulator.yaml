@@ -61,7 +61,7 @@ spec:
 
       containers:
       - name: github-emulator
-        image: ghcr.io/jctanner/github-emulator-k3s:2026.11.15
+        image: ghcr.io/fullsend-ai/github-emulator-k3s:2026.11.21
         imagePullPolicy: IfNotPresent
 
         ports:

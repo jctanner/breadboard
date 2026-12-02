@@ -86,47 +86,6 @@ ensure_app 1008 "Fullsend Prioritize" fullsend-prioritize \
 # what an installation token carries on GitHub; a collaborator row would let a
 # read-level token push regardless of its level, so none is granted.
 
-mint_pat() {
-  local role="$1"
-  local scopes="$2"
-  local login="$3"
-  local response
-  response="$(curl --connect-timeout 10 --max-time 60 --silent --show-error --fail --cacert "${BREADBOARD_CA_FILE}" \
-    -X POST "${API}/admin/tokens" \
-    -H "Authorization: token ${GITHUB_TOKEN}" \
-    -H 'Content-Type: application/json' \
-    -d "$(jq -nc --arg login "${login}" --arg name "fullsend-dev-${role}" --argjson scopes "${scopes}" \
-      '{login:$login,name:$name,scopes:$scopes}')")"
-  jq -er '.token' <<<"${response}"
-}
-
-echo "==> Creating development role tokens in the GitHub emulator"
-readonly ISSUE_SCOPES='["repo","repo:status","read:org"]'
-TRIAGE_TOKEN="$(mint_pat triage "${ISSUE_SCOPES}" 'fullsend-triage[bot]')"
-SCRIBE_TOKEN="$(mint_pat scribe "${ISSUE_SCOPES}" 'fullsend-scribe[bot]')"
-CODER_TOKEN="$(mint_pat coder "${ISSUE_SCOPES}" 'fullsend-code[bot]')"
-REVIEW_TOKEN="$(mint_pat review "${ISSUE_SCOPES}" 'fullsend-review[bot]')"
-FIX_TOKEN="$(mint_pat fix "${ISSUE_SCOPES}" 'fullsend-fix[bot]')"
-FULLSEND_TOKEN="$(mint_pat fullsend "${ISSUE_SCOPES}" 'fullsend[bot]')"
-
-ROLE_TOKENS="$(jq -nc \
-  --arg triage "${TRIAGE_TOKEN}" \
-  --arg scribe "${SCRIBE_TOKEN}" \
-  --arg coder "${CODER_TOKEN}" \
-  --arg review "${REVIEW_TOKEN}" \
-  --arg fix "${FIX_TOKEN}" \
-  --arg fullsend "${FULLSEND_TOKEN}" \
-  '{triage:$triage,scribe:$scribe,coder:$coder,review:$review,fix:$fix,fullsend:$fullsend}')"
-
-echo "==> Creating fullsend-mint-dev credentials secret"
-# The static per-role tokens are no longer what the mint hands out; it mints
-# installation tokens from the role Apps below. Its last consumer, the legacy
-# direct-token smoke, was removed with the direct-Vertex paths (all model
-# traffic now goes through Model Relay); nothing in this repository reads it.
-kubectl -n ai-pipeline create secret generic fullsend-mint-dev-credentials \
-  --from-literal=role-tokens="${ROLE_TOKENS}" \
-  --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-
 echo "==> Installing the role Apps on ${FULLSEND_ORG} and collecting their keys for the mint"
 # Each role App is installed on the seed organisation with repository
 # selection "all", so a repository onboarded later is covered without a

@@ -199,12 +199,11 @@ ordinary runs mask the token before anything can decode it.
 
 ## Confinement to the legacy fixtures
 
-`FULLSEND_ROLE_TOKENS`, the static per-role tokens, are no longer read by
-the mint at all. They remain in the `fullsend-mint-dev-credentials` Secret,
-but nothing reads them since the legacy direct-token smoke was removed. The
-conformance path, the onboarding button, and the reusable workflows never
-touch it; they obtain every
-credential through the exchange above. The runner egress policy
+`FULLSEND_ROLE_TOKENS`, the static per-role tokens, are gone: the mint never
+reads them, and the `fullsend-mint-dev-credentials` Secret that held them was
+removed with its last consumer, the legacy direct-token smoke. The
+conformance path, the onboarding button, and the reusable workflows obtain
+every credential through the exchange above. The runner egress policy
 (`deploy/k8s/27-fullsend-runner-egress.yaml`) confines the runner to the
 cluster, so an assertion cannot be presented anywhere but this mint.
 

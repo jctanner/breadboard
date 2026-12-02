@@ -506,3 +506,30 @@ url"):
   `ANTHROPIC_BASE_URL` (with `ANTHROPIC_API_KEY`) when set, else Vertex, which
   already honours `ANTHROPIC_VERTEX_BASE_URL`; verify-claims' Claude Code
   follows. Both answered via the relay; 393 Observatory tests pass.
+
+Cleanups (2026-12-02, jtanner: "do #3 and #6"):
+
+- Observatory `feat/claims-scripts-gateway` fast-forward merged to its `main`
+  (136edbf, pushed); branch deleted locally and remotely.
+- Deleted local branches `backup/main-pre-cc136-20261201` and
+  `backup/main-pre-key-scrub-20261202` (never pushed), expired the reflog and
+  pruned, so the scrubbed relay keys are gone from this clone. Deleted the
+  partial `backups/2026-12-01_231054/` (5.7 GB).
+- Removed `fullsend-mint-dev-credentials`: `18-deploy-fullsend-mint-dev.sh`
+  no longer mints the per-role PATs or writes the Secret (no consumer;
+  minting a PAT never created the bot users — the emulator 404s unknown
+  logins); live Secret deleted. Conformance run 88 passed afterwards with the
+  mint scoping the triage token as before.
+- Release pins: `github-emulator:k3s` → `ghcr.io/fullsend-ai/github-emulator-k3s:2026.11.21`,
+  `model-relay:latest` → `2026.12.01` (pins file and manifests). All other pins
+  were already the newest release. Published-image deploys still lack today's
+  work: no relay release has the anthropic-version/`@default` fixes and no
+  Breadboard release has the relay routing.
+- `deploy/fullsend/seed/seed-model-relay.py` (jtanner's untracked file, fixed
+  in place, not committed): its shim check accepts `secrets: inherit`.
+- Found: `24-run-conformance-triage.sh`'s profile precondition reported
+  `fullsend-github-code` stale once a code-stage run had imported it, because
+  upstream Fullsend now adds the configured GitHub server's endpoints to the
+  installed profile (the binding that replaced the dropped sandbox patches).
+  `25-reset-conformance.sh --yes` cleared it; the precondition itself still
+  needs to allow that binding.

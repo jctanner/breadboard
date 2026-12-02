@@ -18,7 +18,7 @@ sudo bash 02-install-cert-manager.sh
 sudo bash 03-setup-certificates.sh
 sudo bash 04-extract-ca-cert.sh
 
-# 4. Create secrets from your .env file
+# 4. Create the stack's secrets (no settings file needed)
 sudo bash 06-create-secrets.sh
 
 # 5. Build and load container images
@@ -78,7 +78,6 @@ github-emulator.ai-pipeline.svc.cluster.local:443
 - ~10GB free RAM
 - ~30GB free disk space
 - Internet connection for package downloads
-- `.env` file with required credentials (see Configuration section)
 
 ## Project Structure
 
@@ -111,36 +110,11 @@ deploy/
 
 ## Configuration
 
-### .env File
-
-Create a `.env` file in the project root with the following variables:
-
-```bash
-# Vertex AI Configuration
-CLAUDE_CODE_USE_VERTEX=1
-CLOUD_ML_REGION=global
-ANTHROPIC_VERTEX_PROJECT_ID=your-gcp-project-id
-
-# Jira Configuration
-JIRA_SERVER=https://issues.redhat.com
-JIRA_USER=your-email@redhat.com
-JIRA_TOKEN=your-jira-api-token
-
-# Optional: Atlassian MCP Server
-ATLASSIAN_MCP_URL=http://127.0.0.1:8081/sse
-
-# Optional: GCP Service Account Credentials
-GOOGLE_APPLICATION_CREDENTIALS=/path/to/credentials.json
-```
-
-### GCP Credentials
-
-If you need Vertex AI access, ensure you have a GCP service account JSON file:
-
-1. Create a service account with Vertex AI permissions
-2. Download the JSON key file
-3. Set `GOOGLE_APPLICATION_CREDENTIALS` in `.env` to the path
-4. The deployment script will automatically create a Kubernetes secret from it
+There is no settings file. Model traffic goes through Model Relay
+(`docs/model-relay.md`): `deploy-all.sh` seeds its projects and keys, and an
+operator assigns an upstream account with `make host-relay-assign
+UPSTREAM=<account>`. Jira is the in-cluster emulator, with its built-in
+credentials in `pipeline-secrets`.
 
 ## Deployment Steps
 
@@ -184,8 +158,7 @@ kubectl get certificate -n ai-pipeline
 ### 4. Secrets and Configuration
 
 ```bash
-# Create secrets from .env file
-# Make sure /vagrant/.env exists first!
+# Create the stack's secrets
 sudo bash 06-create-secrets.sh
 
 # Verify secrets
@@ -336,7 +309,7 @@ kubectl logs -n ai-pipeline job/<job-name>
 # Update secrets
 kubectl edit secret pipeline-secrets -n ai-pipeline
 
-# Or recreate from updated .env
+# Or recreate them
 cd /vagrant/deploy/scripts
 sudo bash 06-create-secrets.sh
 ```

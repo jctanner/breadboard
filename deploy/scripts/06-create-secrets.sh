@@ -1,5 +1,7 @@
 #!/bin/bash
-# Create Kubernetes secrets, taking optional overrides from .env
+# Create the stack's Kubernetes secrets. Breadboard is self-contained: there
+# is no settings file. Models go through Model Relay (its keys come from
+# relay-clients.py) and Jira is the in-cluster emulator.
 
 set -euo pipefail
 
@@ -7,17 +9,12 @@ PROJECT_ROOT="${PROJECT_ROOT:-/vagrant}"
 
 echo "==> Creating secrets..."
 
-if [ -f "${PROJECT_ROOT}/.env" ]; then
-  source "${PROJECT_ROOT}/.env"
-else
-  echo "  No .env found; using defaults"
-fi
 
 # markovd's JWT signing secret and the token Markov runner pods send with their
 # callbacks. markovd generates random ones when they're unset, so a markovd
 # restart logged everyone out and made it reject (401) the callbacks of every
-# run already in flight. Keep them stable: the value already in the cluster,
-# else .env, else a new random one.
+# run already in flight. Keep them stable: an exported value, else the one
+# already in the cluster, else a new random one.
 existing_secret_value() {
   kubectl get secret pipeline-secrets -n ai-pipeline -o jsonpath="{.data.$1}" 2>/dev/null | base64 -d 2>/dev/null || true
 }
@@ -27,18 +24,17 @@ MARKOVD_CALLBACK_TOKEN="${MARKOVD_CALLBACK_TOKEN:-$(existing_secret_value MARKOV
 MARKOVD_CALLBACK_TOKEN="${MARKOVD_CALLBACK_TOKEN:-$(openssl rand -hex 32)}"
 
 # Create the main pipeline secrets. In the cluster every model call goes
-# through Model Relay's Vertex interface with the relay project, whatever the
-# host's .env says (a host reaches the relay's Messages API instead), so the
-# model settings here are fixed rather than copied from .env.
+# through Model Relay's Vertex interface with the relay project, and Jira is
+# the in-cluster emulator with its built-in credentials.
 kubectl create secret generic pipeline-secrets \
   -n ai-pipeline \
   --from-literal=CLAUDE_CODE_USE_VERTEX=1 \
   --from-literal=CLOUD_ML_REGION=global \
   --from-literal=ANTHROPIC_VERTEX_PROJECT_ID="${PIPELINE_MODEL_RELAY_PROJECT:-breadboard}" \
-  --from-literal=JIRA_SERVER="${JIRA_SERVER:-https://issues.redhat.com}" \
-  --from-literal=JIRA_USER="${JIRA_USER:-}" \
-  --from-literal=JIRA_TOKEN="${JIRA_TOKEN:-}" \
-  --from-literal=ATLASSIAN_MCP_URL="${ATLASSIAN_MCP_URL:-}" \
+  --from-literal=JIRA_SERVER=https://jira-emulator.ai-pipeline.svc.cluster.local \
+  --from-literal=JIRA_USER=admin \
+  --from-literal=JIRA_TOKEN=jira-emulator-default-token \
+  --from-literal=ATLASSIAN_MCP_URL=http://jira-emulator.ai-pipeline.svc.cluster.local:8081/sse \
   --from-literal=MARKOVD_JWT_SECRET="${MARKOVD_JWT_SECRET}" \
   --from-literal=MARKOVD_CALLBACK_TOKEN="${MARKOVD_CALLBACK_TOKEN}" \
   --dry-run=client -o yaml | kubectl apply -f -
@@ -53,18 +49,6 @@ kubectl create secret generic github-token \
   --dry-run=client -o yaml | kubectl apply -f -
 
 echo "✓ Created github-token (placeholder - update after emulator setup)"
-
-# If there are GCP service account credentials, create a secret for them
-if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -f "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
-  kubectl create secret generic gcp-credentials \
-    -n ai-pipeline \
-    --from-file=credentials.json="$GOOGLE_APPLICATION_CREDENTIALS" \
-    --dry-run=client -o yaml | kubectl apply -f -
-  echo "✓ Created gcp-credentials from $GOOGLE_APPLICATION_CREDENTIALS"
-else
-  echo "⚠ GOOGLE_APPLICATION_CREDENTIALS not set, skipping GCP credentials secret"
-  echo "  If you need Vertex AI access, create this secret manually"
-fi
 
 echo ""
 echo "==> Secrets created successfully!"

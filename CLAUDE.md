@@ -74,23 +74,14 @@ and `https://hooksink-admin.local` when the stack is running.
 - `uv`
 - Podman or Docker for image builds; Podman is required by patch validation
 - K3s and `kubectl` for the integrated stack
-- Google Cloud credentials when running Vertex-backed agents
-- Jira credentials when using the production Jira API rather than the emulator
 
-Create a gitignored `.env` in the project root as needed:
-
-```text
-CLAUDE_CODE_USE_VERTEX=1
-CLOUD_ML_REGION=global
-ANTHROPIC_VERTEX_PROJECT_ID=<gcp-project-id>
-JIRA_SERVER=https://issues.redhat.com
-JIRA_USER=<email>
-JIRA_TOKEN=<api-token>
-ATLASSIAN_MCP_URL=http://127.0.0.1:8081/sse
-```
-
-The integrated deployment also reads service-specific credentials and tokens
-from Kubernetes secrets. Do not add those values to manifests or documentation.
+There is no settings file. Breadboard is self-contained: all model traffic goes
+through Model Relay (see [`docs/model-relay.md`](docs/model-relay.md)) and Jira
+is the in-cluster emulator. On a host, `main.py` configures itself from the
+cluster the current kubeconfig selects (`src/cli/cluster_env.py`): the relay's
+Messages API with the `breadboard-host` key, the Jira emulator, and the stack's
+CA. In pods, the deployment supplies the same through Kubernetes secrets. Do not
+add credential values to manifests or documentation.
 
 ## CLI commands
 

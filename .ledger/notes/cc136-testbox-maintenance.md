@@ -446,3 +446,30 @@ Phase 3 (2026-12-02, jtanner approved the suggestions):
   moving them needs per-demo harness/inference changes and a re-seed to
   verify. Observatory's host batch scripts (`extract-claims.py`,
   `verify-claims.py`, in the Observatory repo) also remain direct Vertex.
+
+No settings file (2026-12-02, jtanner: "the point is to use the jira emulator
+in the cluster, not real jira. all those local settings seem irrelevant when
+the cluster services can be auto-integrated"):
+
+- `src/cli/cluster_env.py`: host-side `main.py` configures itself from the
+  cluster the kubeconfig selects — domain from the dashboard Deployment,
+  relay Messages API `https://relay-api.<domain>` with the new
+  `breadboard-host` key (Secret `breadboard-host-relay-key`, from
+  `relay-clients.py`), Jira emulator `https://jira.<domain>` with the
+  `pipeline-secrets` credentials, and the stack CA (`~/.cache/breadboard`).
+  In pods it only applies `PIPELINE_MODEL_RELAY_*`. Verified on corsair: relay
+  call, Jira `/myself` (admin) and Claude Code `-p` all worked; `main.py
+  --help` runs with `.env` moved aside.
+- `06-create-secrets.sh` reads no `.env`: Jira is the emulator with its
+  built-in `admin`/default token, and the model settings are the relay route.
+  Re-run on corsair: `pipeline-secrets` no longer holds the Google project;
+  markovd secrets kept.
+- Phase 4 done with it: removed `host-push-vertex-env`,
+  `host-push-gcp-creds`, `vagrant-push-gcp-creds`,
+  `11-create-gcp-credentials-secret.sh`, `deploy/docs/SETUP-GCP-CREDENTIALS.md`,
+  `docs/vertex-claude-runtime.md` and `.env.template`; nothing creates
+  `gcp-credentials` any more. CLAUDE.md, README.md, deploy/README.md and
+  deploy/FILELIST.md updated. Older `deploy/docs/*` design docs still mention
+  `gcp-credentials` (historical, flagged as possibly superseded in CLAUDE.md).
+- jtanner's own `.env` on corsair is now unused; nothing reads it (the
+  vendored doc skills load one only if present).

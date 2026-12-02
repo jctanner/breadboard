@@ -61,6 +61,13 @@ CLIENTS = {
         "name": "Fullsend agents", "labels": {"app.kubernetes.io/part-of": "fullsend"},
         "restart": ["pipeline-dashboard"],
     },
+    # Host-side `python main.py` phases (Messages API at relay-api.<domain>);
+    # src/cli/cluster_env.py reads it with kubectl, so the host keeps no copy.
+    "breadboard-host-relay-key": {
+        "project": "breadboard", "client_id": "breadboard-host", "kind": "maas",
+        "name": "Breadboard host CLI", "labels": {"app.kubernetes.io/part-of": "breadboard"},
+        "restart": [],
+    },
     # Observatory's chat agent (Messages API).
     "observatory-relay": {
         "project": "observatory", "client_id": "observatory", "kind": "maas",

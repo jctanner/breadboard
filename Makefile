@@ -73,21 +73,6 @@ vagrant-rebuild-gitlab: ## Rebuild and redeploy GitLab emulator
 
 ##@ Vagrant: Secrets Management
 
-GCP_CREDS ?= $(HOME)/.config/gcloud/application_default_credentials.json
-
-vagrant-push-gcp-creds: ## Install local ADC for vagrant and create/update the gcp-credentials secret
-	@test -f "$(GCP_CREDS)" || { echo "ERROR: $(GCP_CREDS) not found. Run 'gcloud auth application-default login' first."; exit 1; }
-	@echo "==> Installing GCP credentials for the vagrant user and ai-pipeline namespace..."
-	cat "$(GCP_CREDS)" | vagrant ssh -c '\
-		cat > /tmp/gcp-creds.json && \
-		sudo install -d -m 700 -o vagrant -g vagrant /home/vagrant/.config/gcloud && \
-		sudo install -m 600 -o vagrant -g vagrant /tmp/gcp-creds.json /home/vagrant/.config/gcloud/application_default_credentials.json && \
-		kubectl -n ai-pipeline create secret generic gcp-credentials \
-			--from-file=credentials.json=/tmp/gcp-creds.json \
-			--dry-run=client -o yaml | kubectl apply -f - && \
-		rm -f /tmp/gcp-creds.json'
-	@echo "✓ ADC installed for vagrant and gcp-credentials secret created/updated"
-
 ##@ Vagrant: Full Stack Management
 
 vagrant-build-all: ## Build dashboard, agent, and Markov images (no redeploy)
@@ -339,20 +324,6 @@ host-conformance-all: ## Deploy, reset conformance state, then run the triage (p
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/25-reset-conformance.sh
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/24-run-conformance-triage.sh
 
-host-push-vertex-env: ## Update Vertex/Jira secrets from .env and restart resident consumers
-	@test -f "$(HOST_PROJECT_ROOT)/.env" || { echo "ERROR: $(HOST_PROJECT_ROOT)/.env not found"; exit 1; }
-	@echo "==> Updating pipeline secrets from .env..."
-	sudo PROJECT_ROOT="$(HOST_PROJECT_ROOT)" bash deploy/scripts/06-create-secrets.sh
-	@echo "==> Restarting workloads that consume the updated environment..."
-	@for deployment in pipeline-dashboard observatory github-actions-runner; do \
-		if kubectl get deployment "$$deployment" -n ai-pipeline >/dev/null 2>&1; then \
-			kubectl rollout restart "deployment/$$deployment" -n ai-pipeline; \
-		else \
-			echo "  - $$deployment not deployed; skipping"; \
-		fi; \
-	done
-	@echo "✓ Vertex environment pushed and resident consumers restarted"
-
 host-clone-repos: ## Clone component and third-party source repositories into checkouts on host
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/00-clone-component-repos.sh
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/00-clone-third-party-dependencies.sh
@@ -598,14 +569,6 @@ host-describe-job: ## Describe last job on host (set JOB_NAME=<name> to specify)
 	else \
 		kubectl describe -n ai-pipeline job/$(JOB_NAME); \
 	fi
-
-host-push-gcp-creds: ## Create/update gcp-credentials secret from local ADC
-	@test -f "$(GCP_CREDS)" || { echo "ERROR: $(GCP_CREDS) not found. Run 'gcloud auth application-default login' first."; exit 1; }
-	@echo "==> Pushing GCP credentials to ai-pipeline namespace..."
-	kubectl -n ai-pipeline create secret generic gcp-credentials \
-		--from-file=credentials.json="$(GCP_CREDS)" \
-		--dry-run=client -o yaml | kubectl apply -f -
-	@echo "✓ gcp-credentials secret created/updated in ai-pipeline namespace"
 
 host-sync-traces: ## Sync MLflow traces to Elasticsearch on host (incremental)
 	@echo "==> Syncing MLflow traces to Elasticsearch..."

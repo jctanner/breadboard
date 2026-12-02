@@ -2,7 +2,6 @@
 .env
 .markovd-cli-config.toml
 .env.*
-!.env.template
 *credentials.json
 secrets.yaml
 secrets.yml

@@ -7,7 +7,6 @@ Complete list of all deployment files and their purposes.
 ```
 Vagrantfile              # VM definition (Ubuntu 22.04, 8GB RAM, 4 CPUs)
 DEPLOYMENT.md            # Quick start deployment guide
-.env                     # Credentials (YOU MUST CREATE THIS)
 ```
 
 ## Deploy Directory Structure
@@ -23,7 +22,7 @@ deploy/
 │   ├── 03-setup-certificates.sh          # Create CA and service certificates
 │   ├── 04-extract-ca-cert.sh             # Extract CA cert for trust distribution
 │   ├── 05-build-images.sh                # Build and import container images
-│   ├── 06-create-secrets.sh              # Create Kubernetes secrets from .env
+│   ├── 06-create-secrets.sh              # Create Kubernetes secrets (no settings file)
 │   ├── 99-verify-cluster.sh              # Verify cluster health
 │   └── deploy-all.sh                     # Automated end-to-end deployment
 │
@@ -61,11 +60,6 @@ deploy/
 - Common operations reference
 - Links to detailed documentation
 
-**.env** (you create this)
-- Vertex AI credentials (ANTHROPIC_VERTEX_PROJECT_ID, etc.)
-- Jira credentials (JIRA_SERVER, JIRA_USER, JIRA_TOKEN)
-- Optional: GCP service account path
-
 ### Setup Scripts
 
 **01-install-k3s.sh**
@@ -95,10 +89,9 @@ deploy/
 - Optionally builds github-emulator if repo exists
 
 **06-create-secrets.sh**
-- Sources .env file
-- Creates pipeline-secrets with credentials
+- Creates pipeline-secrets: relay route for pods, Jira emulator credentials,
+  markovd secrets (no settings file; model keys come from relay-clients.py)
 - Creates github-token placeholder
-- Optionally creates gcp-credentials from JSON file
 
 **99-verify-cluster.sh**
 - Shows cluster health overview
@@ -214,7 +207,6 @@ deploy/
 
 **To customize VM resources**: Edit `Vagrantfile`
 **To change namespaces**: Edit all `k8s/*.yaml` files
-**To add environment vars**: Edit `.env`, then re-run `06-create-secrets.sh`
 **To modify deployments**: Edit `k8s/10-*.yaml` and `k8s/20-*.yaml`
 **To change certificate SANs**: Edit `k8s/02-certificates.yaml`
 
@@ -225,9 +217,9 @@ During deployment, these are created:
 - `github-emulator-tls` (Kubernetes Secret with service cert)
 - `pipeline-dashboard-tls` (Kubernetes Secret with service cert)
 - `internal-ca-cert` (ConfigMap with CA cert for trust)
-- `pipeline-secrets` (Kubernetes Secret from .env)
+- `pipeline-secrets` (Kubernetes Secret, relay route and Jira emulator)
 - `github-token` (Kubernetes Secret with placeholder)
-- `gcp-credentials` (Kubernetes Secret from JSON file, optional)
+- Model Relay client key Secrets (`relay-clients.py`)
 
 ## All Scripts at a Glance
 

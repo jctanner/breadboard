@@ -156,20 +156,8 @@ cd breadboard
 # Create virtualenv and install dependencies
 uv sync
 
-# Create .env with Vertex AI credentials
-cat > .env <<'EOF'
-CLAUDE_CODE_USE_VERTEX=1
-CLOUD_ML_REGION=global
-ANTHROPIC_VERTEX_PROJECT_ID=<your-project-id>
-
-# For Jira access (fetch phase + rfe-creator skills)
-JIRA_SERVER=https://issues.redhat.com
-JIRA_USER=<your-email>
-JIRA_TOKEN=<your-jira-pat>
-
-# Optional: Atlassian MCP server for enhanced Jira integration
-# ATLASSIAN_MCP_URL=http://127.0.0.1:8081/sse
-EOF
+# No settings file: with the stack deployed and kubectl pointing at it,
+# main.py takes its Model Relay key, Jira emulator and CA from the cluster.
 ```
 
 ## Usage
@@ -520,7 +508,6 @@ breadboard/
 │   ├── skills-registry.yaml # Staging registry for external skill plugins
 │   ├── markov-workflows/    # Markov workflow definitions (batch RFE, strategy, etc.)
 │   └── benchmarks/          # One directory per benchmark: workflow, data, helpers
-├── .env                     # Vertex AI and Jira credentials (gitignored)
 ├── CLAUDE.md                # Claude Code project context
 ├── src/
 │   ├── cli/

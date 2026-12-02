@@ -263,9 +263,11 @@ sudo rm <that file> && sudo update-ca-trust
      (no repository was changed). Verified: Messages call on Sonnet 4.6.
    - `workflow-dojo-relay`: MaaS key via `make host-deploy-dojo` with
      `WORKFLOW_DOJO_RELAY_PROJECT=breadboard`. Verified from the dojo pod.
-   The upstream offers only `claude-opus-4-6`, `claude-sonnet-4-6` and
-   `claude-haiku-4-5@20251001`; `seed-model-relay.py` defaults to
-   `claude-opus-5-5`, so pass `--model claude-opus-4-6` when routing repos.
+   The account's model list was the relay's built-in Vertex default
+   (Opus 4.6, Sonnet 4.6, Haiku 4.5; never saved). The agent added
+   `claude-opus-5-5` and `claude-sonnet-5-5` on jtanner's request; both
+   answered through the `breadboard` project. `seed-model-relay.py`'s default
+   `claude-opus-5-5` therefore works.
 2. **Workflow Dojo — deployed 2026-12-02**, `https://dojo.testbox.local` returns 200
    (default login admin/admin; change it). `09-deploy-ingress-proxy.sh` still
    omits `dojo.<domain>` from corsair's managed `/etc/hosts` line.

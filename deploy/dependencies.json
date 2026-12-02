@@ -4,7 +4,7 @@
     {
       "name": "openshell",
       "kind": "git-checkout",
-      "repository": "https://github.com/NVIDIA/openshell.git",
+      "repository": "https://github.com/ai-openshell/openshell.git",
       "ref": "5a7728c304b5528e954e9ae900cf21f84e1a12b1",
       "checkout": "checkouts/openshell",
       "chart": "deploy/helm/openshell",

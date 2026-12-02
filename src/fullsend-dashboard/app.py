@@ -67,11 +67,17 @@ class FullsendCollector:
             "http://github-emulator-backend.ai-pipeline.svc.cluster.local:8000/api/v3",
         ).rstrip("/")
         self.github_ui = os.getenv("GITHUB_UI_URL", f"https://github.{domain}").rstrip("/")
-        self.github_repos = [
+        # Repositories are discovered from the forge: every repository the
+        # token can see that has Actions runs, so onboarded repositories
+        # appear without configuration. GITHUB_REPOS pins an explicit list
+        # instead, for a forge where listing every repository is not
+        # sensible (github.com).
+        self.github_repos_pinned = [
             item.strip()
-            for item in os.getenv("GITHUB_REPOS", "fullsend-dev/triage-target").split(",")
+            for item in os.getenv("GITHUB_REPOS", "").split(",")
             if item.strip()
         ]
+        self.github_repos: list[str] = list(self.github_repos_pinned)
         self.github_runs_limit = max(
             1, int(os.getenv("FULLSEND_GITHUB_RUNS_LIMIT", "8"))
         )
@@ -111,11 +117,34 @@ class FullsendCollector:
         response.raise_for_status()
         return response.json()
 
+    def discover_repos(self) -> list[str]:
+        """Every repository the forge lists for this token (GitHub's /repositories)."""
+        names: list[str] = []
+        since = 0
+        while True:
+            page = self._github_get("repositories", {"per_page": 100, "since": since})
+            if not page:
+                break
+            names.extend(item["full_name"] for item in page if item.get("full_name"))
+            last = max(int(item.get("id") or 0) for item in page)
+            if len(page) < 100 or last <= since:
+                break
+            since = last
+        return list(dict.fromkeys(names))
+
     def github_state(self) -> dict[str, Any]:
         repos: list[dict[str, Any]] = []
         events: list[dict[str, Any]] = []
         errors: list[str] = []
-        for repo in self.github_repos:
+        discovered = not self.github_repos_pinned
+        candidates = self.github_repos_pinned
+        if discovered:
+            try:
+                candidates = self.discover_repos()
+            except requests.RequestException as exc:
+                errors.append(f"repository discovery: {exc}")
+                candidates = []
+        for repo in candidates:
             try:
                 runs_payload = self._github_get(
                     f"repos/{repo}/actions/runs", {"per_page": self.github_runs_limit}
@@ -184,9 +213,15 @@ class FullsendCollector:
                         "repo": repo,
                         "run_id": run.get("id"),
                     })
-                repos.append({"name": repo, "runs": normalized_runs})
+                # A discovered repository without runs is not using Actions
+                # (for example a source mirror); a pinned one is always shown.
+                if normalized_runs or not discovered:
+                    repos.append({"name": repo, "runs": normalized_runs})
             except requests.RequestException as exc:
                 errors.append(f"{repo}: {exc}")
+        repos.sort(key=lambda item: max((run.get("created_at") or "" for run in item["runs"]), default=""),
+                   reverse=True)
+        self.github_repos = [item["name"] for item in repos]
         return {"repos": repos, "events": events, "errors": errors}
 
     def kubernetes_state(self) -> dict[str, Any]:
@@ -269,7 +304,13 @@ class FullsendCollector:
         return {
             "collected_at": datetime.now(timezone.utc).isoformat(),
             "sources": {
-                "github": {"api": self.github_api, "repos": self.github_repos, "errors": github["errors"]},
+                "github": {
+                    "api": self.github_api,
+                    "repos": self.github_repos,
+                    "repo_selection": "pinned (GITHUB_REPOS)" if self.github_repos_pinned
+                    else "discovered: repositories with Actions runs",
+                    "errors": github["errors"],
+                },
                 "kubernetes": {"errors": kubernetes["errors"]},
             },
             "github": {"repos": github["repos"]},

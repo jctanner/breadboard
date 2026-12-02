@@ -102,6 +102,15 @@ Port 8082 is opened by `SHIM_MOCK_ADC_KEY_ID`, which deliberately names no
 registry key, so the keyless metadata token endpoint on that port issues
 nothing; only workload-key exchange works.
 
+## Markov workflows
+
+Markov `agent_job` steps (`base: k8s_job`) build their own pods, so they do
+not inherit the dashboard's settings. Their step types set
+`ANTHROPIC_VERTEX_BASE_URL`, `ANTHROPIC_VERTEX_PROJECT_ID` and
+`GOOGLE_CLOUD_PROJECT` for relay project `breadboard` (overriding
+`pipeline-secrets`) and mount `gcp-credentials-relay`. The repository-local
+`.markovd-cli-config.toml` mounts the same Secret as its default secret volume.
+
 ## Fullsend
 
 Repositories onboarded from the dashboard get `inference.gateway` (url

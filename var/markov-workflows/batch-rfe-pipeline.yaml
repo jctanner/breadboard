@@ -186,6 +186,13 @@ step_types:
       service_account: pipeline-dashboard
       env:
         GOOGLE_APPLICATION_CREDENTIALS: /home/pipelineagent/.config/gcloud/credentials.json
+        # All model traffic goes through Model Relay (relay project
+        # `breadboard`), as for dashboard jobs: Claude Code's Vertex client
+        # targets the relay, and the mounted credential is the relay's
+        # external_account file. These override pipeline-secrets' Google project.
+        ANTHROPIC_VERTEX_BASE_URL: http://model-relay.ai-pipeline.svc.cluster.local:8080/v1
+        ANTHROPIC_VERTEX_PROJECT_ID: breadboard
+        GOOGLE_CLOUD_PROJECT: breadboard
         MLFLOW_TRACKING_URI: http://mlflow.ai-pipeline.svc.cluster.local:5000
       secrets:
         - pipeline-secrets
@@ -207,7 +214,7 @@ step_types:
           pvc: pipeline-context
         - name: gcp-credentials
           mount: /home/pipelineagent/.config/gcloud
-          secret: gcp-credentials
+          secret: gcp-credentials-relay
           read_only: true
       resources:
         requests:

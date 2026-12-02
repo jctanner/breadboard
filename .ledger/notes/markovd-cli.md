@@ -32,7 +32,8 @@ commands. It currently defines:
 - TLS verification behavior;
 - the default project, timeout, polling interval, and output format;
 - the `pipeline-artifacts` and `pipeline-context` default volumes; and
-- the `gcp-credentials` default secret volume.
+- the `gcp-credentials-relay` default secret volume (the Model Relay
+  credential; all model traffic goes through the relay).
 
 Consequently, normal commands should not repeat server, authentication, TLS,
 timeout, or volume flags:
@@ -71,7 +72,7 @@ name = "pipeline-context"
 mount_path = "/app/.context"
 
 [[defaults.secret_volumes]]
-name = "gcp-credentials"
+name = "gcp-credentials-relay"
 mount_path = "/home/pipelineagent/.config/gcloud"
 read_only = true
 ```

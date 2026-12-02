@@ -401,3 +401,17 @@ Follow-ups the same day (jtanner: "Yes to all"):
   the leading `---` as an option and failed silently into a log nobody saw.
   Front matter is stripped, the message follows `--`, and real OpenCode
   errors are now shown.
+
+Phase 2 (2026-12-02): the `agent_job` step type in
+`var/markov-workflows/{rfe-to-strategy,rfe-pipeline-with-gates,batch-rfe-to-strategy,batch-rfe-pipeline}.yaml`
+and `var/benchmarks/arch-context/arch-context-benchmark.yaml` now sets the
+relay env (overriding `pipeline-secrets`' Google project) and mounts
+`gcp-credentials-relay`; the ignored `.markovd-cli-config.toml` default secret
+volume is `gcp-credentials-relay` too. Verified with markovd-cli: a throwaway
+workflow carrying rfe-to-strategy's unchanged `agent_job` step type (uploaded
+with `workflows create --file`, deleted afterwards) ran run
+`markov-run-2bd1ea2d`; its pod mounted only the relay Secret and Claude Code
+answered on Sonnet 5.5 through the relay. Pre-existing, unrelated:
+`rfe-pipeline-with-gates.yaml` and `batch-rfe-pipeline.yaml` fail current
+`markov validate` (they pass `epic_key`/`epic_title`/`epic_type`/`strat_key`
+to `epic-breakdown`, which does not declare them) before and after this change.

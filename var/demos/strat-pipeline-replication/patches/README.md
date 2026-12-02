@@ -26,3 +26,6 @@ Additional tracked adaptations:
 - `0007-otel-api-bodies.py` makes Claude Messages API body capture opt-in and
   uploads the untruncated body files as restricted GitLab job artifacts; it
   does not print them or copy them into the results repository.
+- `0008-model-relay.py` points the pipeline's Claude Code at Model Relay's
+  Messages API (`MODEL_RELAY_URL`, masked `MODEL_RELAY_API_KEY`) instead of
+  Vertex with a decoded GCP service-account key; applied after `0001`/`0002`.

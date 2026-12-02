@@ -4,7 +4,7 @@
 # .fullsend/scripts/ci/with-openshell.sh (strat-creator 78ab3f1), which follows
 # rfe-autofixer's autofix-rfe-stage-dry-fullsend job. Changes: no feature
 # binary check and no provider shim; released Fullsend 0.43.0 registers the
-# upstream Vertex provider itself.
+# model-relay provider that configure.py declares.
 set -Eeuo pipefail
 
 if [[ $# -lt 2 || $1 != -- ]]; then

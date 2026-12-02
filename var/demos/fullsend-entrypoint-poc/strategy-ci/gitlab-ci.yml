@@ -20,8 +20,9 @@ variables:
   STRAT_CREATOR_SHA: 02ad362e77863d524b8015219d649faefc246042
   RESULTS_REPO_URL: https://gitlab.local/redhat/rhel-ai/agentic-ci/strat-pipeline-data.git
   RESULTS_GIT_USER: admin
-  CLOUD_ML_REGION: global
-  CLAUDE_CODE_USE_VERTEX: '1'
+  # Models go through Model Relay at relay-api.<domain>; publish.py renders
+  # this to the stack's domain.
+  BREADBOARD_DOMAIN: local
   ORG_PULSE_URL: https://orgpulse.local
   STRATEGY_MODE: ''
   RFE_KEY: ''

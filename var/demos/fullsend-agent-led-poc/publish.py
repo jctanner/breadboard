@@ -7,7 +7,9 @@ name, never created or changed: `main` and the script-led POC branch keep
 their configuration. Optionally creates a pipeline.
 
 Environment: GITLAB_ADMIN_USER, GITLAB_ADMIN_PASSWORD, GITLAB_CA_FILE,
-optional GITLAB_API_URL (default https://gitlab.local/api/v4).
+optional BREADBOARD_DOMAIN (default local; published files and the GitLab URL
+follow it) and GITLAB_API_URL (default https://gitlab.<domain>/api/v4).
+The masked MODEL_RELAY_API_KEY variable is created by provision.py.
 
 Adapted from var/demos/fullsend-entrypoint-poc/strategy-ci/publish.py.
 """
@@ -33,11 +35,34 @@ FILES = {
     'ci-scripts/agent-led-strategy.sh': 'ci/strategy.sh',
     'ci-scripts/agent-led-gateway.sh': 'ci/gateway.sh',
     'ci-scripts/agent-led-redact.py': 'ci/redact.py',
+    'ci-scripts/agent-led-configure.py': 'ci/configure.py',
 }
-REQUIRED_VARIABLES = ('JIRA_SERVER', 'JIRA_USER', 'JIRA_TOKEN',
-                      'VERTEX_CREDENTIALS_JSON', 'ANTHROPIC_VERTEX_PROJECT_ID')
+# Models go through Model Relay; no Google credential variables.
+REQUIRED_VARIABLES = ('JIRA_SERVER', 'JIRA_USER', 'JIRA_TOKEN', 'MODEL_RELAY_API_KEY')
 PUBLISH_VARIABLES = ('RESULTS_PUSH_TOKEN', 'ORG_PULSE_API_TOKEN')
 RFE_RE = re.compile(r'^RHAIRFE-\d+$')
+# Breadboard ingress domain (deploy's BREADBOARD_DOMAIN); 'local' keeps *.local.
+DOMAIN = os.environ.get('BREADBOARD_DOMAIN', 'local')
+
+
+def render(text, domain=DOMAIN):
+    """Point published CI files at this deployment's service names."""
+    if domain == 'local':
+        return text
+    text = re.sub(r'\b(gitlab|orgpulse|jira|relay|relay-api)\.local\b', rf'\1.{domain}', text)
+    return re.sub(r'(?m)^(\s*BREADBOARD_DOMAIN:) local$', rf'\1 {domain}', text)
+
+
+def gitlab_session(client):
+    """(base URL, headers) for an admin API token minted with the emulator login."""
+    base = os.environ.get('GITLAB_API_URL', f'https://gitlab.{DOMAIN}/api/v4')
+    response = client.post(
+        base + '/admin/tokens',
+        auth=(os.environ['GITLAB_ADMIN_USER'], os.environ['GITLAB_ADMIN_PASSWORD']),
+        json={'login': 'admin', 'name': 'fullsend-agent-led-poc',
+              'scopes': ['api', 'read_repository', 'write_repository']})
+    response.raise_for_status()
+    return base, {'PRIVATE-TOKEN': response.json()['token']}
 
 
 def main():
@@ -67,15 +92,8 @@ def main():
     if any(v is not None and v < 0 for v in limits[:2]):
         parser.error('batch limits must be non-negative')
 
-    base = os.environ.get('GITLAB_API_URL', 'https://gitlab.local/api/v4')
     with httpx.Client(verify=os.environ['GITLAB_CA_FILE'], timeout=60) as client:
-        response = client.post(
-            base + '/admin/tokens',
-            auth=(os.environ['GITLAB_ADMIN_USER'], os.environ['GITLAB_ADMIN_PASSWORD']),
-            json={'login': 'admin', 'name': 'fullsend-agent-led-poc',
-                  'scopes': ['api', 'read_repository', 'write_repository']})
-        response.raise_for_status()
-        headers = {'PRIVATE-TOKEN': response.json()['token']}
+        base, headers = gitlab_session(client)
 
         def api(method, path, **kwargs):
             response = client.request(method, base + path, headers=headers, **kwargs)
@@ -116,7 +134,7 @@ def main():
                     response.raise_for_status()
                 actions.append({'action': 'create' if response.status_code == 404 else 'update',
                                 'file_path': remote,
-                                'content': (FIXTURE / local).read_text()})
+                                'content': render((FIXTURE / local).read_text())})
             commit = api('POST', f'/projects/{pid}/repository/commits', json={
                 'branch': BRANCH, 'actions': actions,
                 'commit_message': 'Agent-led Fullsend strategy CI [skip ci]'})

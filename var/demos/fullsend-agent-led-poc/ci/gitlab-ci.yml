@@ -33,7 +33,8 @@ variables:
   RESULTS_REPO_URL: https://gitlab.local/redhat/rhel-ai/agentic-ci/strat-pipeline-data.git
   RESULTS_GIT_USER: admin
   ORG_PULSE_URL: https://orgpulse.local
-  CLOUD_ML_REGION: global
+  # Breadboard ingress domain; publish.py renders it and the *.local hosts.
+  BREADBOARD_DOMAIN: local
   STRATEGY_MODE: ''
   RFE_KEY: ''
   BATCH_SIZE: ''
@@ -47,6 +48,8 @@ strat-single:
   - aipcc-small-x86_64
   timeout: 2h
   resource_group: strat-agent-led
+  # Scopes the masked MODEL_RELAY_API_KEY variable (provision.py).
+  environment: fullsend-agent-led-poc
   rules:
   - if: $STRATEGY_MODE == "strat-single" && $RFE_KEY != ""
   script:
@@ -67,6 +70,8 @@ strat-batch:
   timeout: 5h
   # Same group as strat-pipeline's native batch job: one batch at a time.
   resource_group: strat-batch
+  # Scopes the masked MODEL_RELAY_API_KEY variable (provision.py).
+  environment: fullsend-agent-led-poc
   rules:
   # Scheduled batch, as in strat-pipeline and rfe-autofixer.
   - if: $CI_PIPELINE_SOURCE == "schedule" && $RFE_KEY == ""

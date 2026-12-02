@@ -473,3 +473,36 @@ the cluster services can be auto-integrated"):
   `gcp-credentials` (historical, flagged as possibly superseded in CLAUDE.md).
 - jtanner's own `.env` on corsair is now unused; nothing reads it (the
   vendored doc skills load one only if present).
+
+GitLab CI demos and Observatory (2026-12-02, jtanner: "fix the code in the
+gitlab ci demos" and "fix observatory to have a way to obtain the inference
+url"):
+
+- **Demos, code only** (their GitLab/Jira data was wiped; none re-seeded or
+  run): each now passes a relay key (relay project `breadboard`, a per-demo
+  client, 90-day MaaS key) as masked CI variable `MODEL_RELAY_API_KEY`
+  instead of a Google credential, and its model calls go to the relay's
+  Messages API at `https://relay-api.<BREADBOARD_DOMAIN>`.
+  - `fullsend-agent-led-poc`: new `ci/configure.py` rewrites the pinned
+    strat-creator harness (Fullsend 0.43.0, which reads provider/profile
+    files) to a relay provider/profile; new `provision.py` issues the key.
+    8 tests pass; `fullsend agent list` resolves both agents on the rewritten
+    harness with the released 0.43.0 binary.
+  - `fullsend-entrypoint-poc`: new `strategy-ci/relay-harness.py` rewrites
+    every harness in the pinned checkout (relay env, CA, policy host,
+    `claude.exe` binary); `strategy-ci/publish.py` issues/keeps the key and
+    deletes the retired Vertex variables. 6 tests pass. Open: whether the
+    pinned Fullsend/OpenShell accept a harness with no providers.
+  - `strat-pipeline-replication`: new `patches/0008-model-relay.py` (applied
+    after 0007) switches the replica's CI to the relay;
+    `bootstrap_credentials.py` issues the key, sets `MODEL_RELAY_URL`
+    (in-cluster relay) and deletes the GCP variables. 18 tests pass.
+  - `fullsend-claude-workflow/provision.py` now issues its key in `breadboard`
+    (it used `vertex-shim-local`, which only reaches the simulator). Its 4
+    pre-existing `test_invalid_configuration_fails_before_writes` failures
+    are unchanged.
+- **Observatory** (checkout branch `feat/claims-scripts-gateway`, 136edbf,
+  not pushed): `extract-claims.py`/`verify-claims.py` use the Messages API at
+  `ANTHROPIC_BASE_URL` (with `ANTHROPIC_API_KEY`) when set, else Vertex, which
+  already honours `ANTHROPIC_VERTEX_BASE_URL`; verify-claims' Claude Code
+  follows. Both answered via the relay; 393 Observatory tests pass.

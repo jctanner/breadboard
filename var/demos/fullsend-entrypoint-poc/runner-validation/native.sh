@@ -2,15 +2,12 @@
 # Exercise the real native setup and selector without modifying Jira/results.
 set -Eeuo pipefail
 trap 'rm -f /tmp/gcp-key.json' EXIT
-: "${VERTEX_CREDENTIALS_JSON:?}"
-export GCP_SERVICE_ACCOUNT_KEY
-if [[ "$VERTEX_CREDENTIALS_JSON" == *'{'* ]]; then
-  GCP_SERVICE_ACCOUNT_KEY=$(printf '%s' "$VERTEX_CREDENTIALS_JSON" | base64 -w0)
-else
-  GCP_SERVICE_ACCOUNT_KEY="$VERTEX_CREDENTIALS_JSON"
-fi
+# This job makes no model call: it checks native setup, `claude --version`
+# and Jira selection. The native setup script (set -u) writes whatever
+# GCP_SERVICE_ACCOUNT_KEY holds to /tmp/gcp-key.json, so give it nothing:
+# Breadboard routes models through Model Relay, never a Google credential.
+export GCP_SERVICE_ACCOUNT_KEY=''
 bash ci-scripts/setup-claude-ci.sh
-chmod 0600 /tmp/gcp-key.json
 bash ci-scripts/fullsend-source.sh
 export SSL_CERT_FILE="$CI_PROJECT_DIR/.ci-ca-bundle.pem"
 runuser -u claude-ci -- /home/claude-ci/.local/bin/claude --version

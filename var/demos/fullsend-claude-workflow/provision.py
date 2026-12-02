@@ -36,14 +36,14 @@ def main():
                 raise RuntimeError('Existing relay variable is empty or unmasked')
             # Reconcile a possibly interrupted earlier GLM provisioning attempt
             # without replacing its secret. Touch only this integration's key.
-            listing = api(relay, 'GET', '/projects/vertex-shim-local/credentials', params={'limit': 500})
+            listing = api(relay, 'GET', '/projects/breadboard/credentials', params={'limit': 500})
             rows = listing.get('items', []) if isinstance(listing, dict) else listing
             matches = [r for r in rows if r.get('client_id') == CLIENT]
             if len(matches) != 1:
                 raise RuntimeError('Cannot uniquely identify the existing integration credential')
             key = matches[0]
             if key.get('models') != [MODEL]:
-                api(relay, 'PUT', '/projects/vertex-shim-local/credentials/' + key['key_id'], json=GRANTS)
+                api(relay, 'PUT', '/projects/breadboard/credentials/' + key['key_id'], json=GRANTS)
             # Some hosts only register relay.<domain> in /etc/hosts. Preserve
             # inference SNI/hostname verification while reusing that address.
             # Pass the credential on stdin, never in process arguments.
@@ -61,7 +61,7 @@ def main():
         if existing.status_code != 404:
             raise RuntimeError('Cannot inspect existing relay variable')
         # The user selected Opus 4.6 for this exercise. No wildcard model grant.
-        issued = api(relay, 'POST', '/projects/vertex-shim-local/credentials', json={
+        issued = api(relay, 'POST', '/projects/breadboard/credentials', json={
             **GRANTS, 'token_type': 'maas',
             'name': 'Fullsend Workflow GitLab', 'expiresIn': '90d',
         })
@@ -70,9 +70,9 @@ def main():
                 'key': 'MODEL_RELAY_API_KEY', 'value': issued['api_key'], 'variable_type': 'env_var',
                 'masked': True, 'protected': False, 'environment_scope': 'fullsend-claude-workflow'})
         except Exception:
-            api(relay, 'DELETE', '/projects/vertex-shim-local/credentials/' + issued['key_id'])
+            api(relay, 'DELETE', '/projects/breadboard/credentials/' + issued['key_id'])
             raise
-        print(json.dumps({'relay_project': 'vertex-shim-local', 'key_id': issued['key_id'],
+        print(json.dumps({'relay_project': 'breadboard', 'key_id': issued['key_id'],
                           'models': [MODEL], 'gitlab_variable': 'MODEL_RELAY_API_KEY',
                           'masked': True, 'environment_scope': 'fullsend-claude-workflow'}))
 

@@ -72,8 +72,14 @@ This creates or reuses the Jira bot and its PAT, creates or reuses the GitLab
 results-push PAT, and stores them as masked project variables on
 `strat-pipeline`. It also stores the same GitLab PAT as masked
 `DATA_REPO_TOKEN` on `strat-dashboard`, installs the dashboard endpoint
-variables, and copies available GCP inputs into pipeline CI variables when the
-platform secrets are available. The report in `credentials-manifest.json`
+variables. For models it issues a Model Relay key (relay project `breadboard`,
+client `strat-pipeline-replication`, 90-day MaaS key with catalog access) and
+stores it as masked `MODEL_RELAY_API_KEY`, with `MODEL_RELAY_URL` pointing at
+the in-cluster relay; patch `0008` makes the pipeline's Claude Code use them
+instead of Vertex. The key is reused while it still authenticates, and stale
+`GCP_PROJECT_ID`/`GCP_SERVICE_ACCOUNT_KEY` variables from earlier runs are
+removed. The relay admin key is read from Secret `model-relay-admin` in
+memory. The report in `credentials-manifest.json`
 contains metadata only; raw credentials are never printed or written to the
 fixture.
 

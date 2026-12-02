@@ -41,7 +41,8 @@ def main():
         files={'.gitlab-ci.yml':fixture/'gitlab-ci.yml','ci-scripts/m7-native.sh':fixture/'native.sh',
                'ci-scripts/m7-podman.sh':fixture.parent/'podman-smoke/smoke.sh'}
         for remote,local in {'source.sh':'fullsend-source.sh',
-                             'connectivity.py':'fullsend-connectivity.py','redact-artifacts.py':'fullsend-redact.py'}.items():
+                             'connectivity.py':'fullsend-connectivity.py','redact-artifacts.py':'fullsend-redact.py',
+                             'relay-harness.py':'fullsend-relay-harness.py'}.items():
             files['ci-scripts/'+local]=fixture.parent/'strategy-ci'/remote
         for local,remote in {'connectivity.sh':'fullsend-connectivity.sh','connectivity.py':'fullsend-connectivity.py','model-smoke.sh':'fullsend-model-smoke.sh','model-strategy.sh':'fullsend-model-strategy.sh','batch-controls.sh':'fullsend-batch-controls.sh','architecture-fetch.sh':'fullsend-architecture-fetch.sh','architecture-fetch.py':'fullsend-architecture-fetch.py'}.items():
             files['ci-scripts/'+remote]=fixture/local
@@ -49,7 +50,9 @@ def main():
         for remote,local in files.items():
             r=client.get(base+prefix+'/repository/files/'+quote(remote,safe=''),params={'ref':branch})
             if r.status_code!=404 and not r.is_success: raise RuntimeError('Cannot inspect validation file')
-            actions.append({'action':'create' if r.status_code==404 else 'update','file_path':remote,'content':local.read_text()})
+            # The CI file names the stack's domain for the Model Relay endpoint.
+            content=local.read_text().replace('BREADBOARD_DOMAIN: local',f"BREADBOARD_DOMAIN: {os.environ.get('BREADBOARD_DOMAIN','local')}")
+            actions.append({'action':'create' if r.status_code==404 else 'update','file_path':remote,'content':content})
         commit=api('POST',prefix+'/repository/commits',json={'branch':branch,'commit_message':'Validate maintained runner capabilities [skip ci]','actions':actions})
         assert api('GET',prefix+'/repository/branches/main')['commit']['id']==native
         variables=[{'key':'M7_UNTAGGED_PROBE','value':'1'}] if args.untagged else []

@@ -11,6 +11,9 @@ variables:
   STRAT_CREATOR_BRANCH: feat/fullsend-strategy-entrypoint
   STRAT_CREATOR_SHA: 02ad362e77863d524b8015219d649faefc246042
   M6_HOLD_SECONDS: '90'
+  # Models go through Model Relay at relay-api.<domain>; publish.py renders
+  # this to the stack's domain.
+  BREADBOARD_DOMAIN: local
 default:
   before_script:
   - trap 'rc=$?; trap - EXIT; if ! python3 ci-scripts/fullsend-redact.py; then rm

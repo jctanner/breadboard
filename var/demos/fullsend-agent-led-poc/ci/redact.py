@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Redact exact job credential values from retained artifacts without logging them.
 
-Carried from var/demos/fullsend-entrypoint-poc/strategy-ci/redact-artifacts.py;
-the only change tolerates an already-removed credential file.
+Carried from var/demos/fullsend-entrypoint-poc/strategy-ci/redact-artifacts.py.
+Models go through Model Relay, so the relay key (MODEL_RELAY_API_KEY) is
+masked by name; there is no Google credential file any more.
 """
 import base64
 import json
@@ -15,7 +16,7 @@ from urllib.parse import quote
 def values():
     secrets=set()
     for key,value in os.environ.items():
-        if not any(word in key.upper() for word in ('TOKEN','PASSWORD','SECRET','CREDENTIAL','ADC')):
+        if not any(word in key.upper() for word in ('TOKEN','PASSWORD','SECRET','CREDENTIAL','ADC','API_KEY')):
             continue
         if key.endswith(('_FILE','_PATH','_URL')) or len(value)<8:
             continue
@@ -27,13 +28,6 @@ def values():
                 for name in ('refresh_token','client_secret','private_key'):
                     if credential.get(name):secrets.add(credential[name])
         except (ValueError,UnicodeError):pass
-    credential_path = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
-    if credential_path and Path(credential_path).is_file():
-        # strategy.sh removes the raw credential environment variable before
-        # launch. Retain masking for the private credential file's fields.
-        credential = json.loads(Path(credential_path).read_text())
-        for name in ('refresh_token', 'client_secret', 'private_key'):
-            if credential.get(name): secrets.add(credential[name])
     for user_key,password_key in (('JIRA_USER','JIRA_TOKEN'),('RESULTS_GIT_USER','RESULTS_PUSH_TOKEN')):
         if os.environ.get(password_key):
             secrets.add(base64.b64encode((os.environ.get(user_key,'oauth2')+':'+os.environ[password_key]).encode()).decode())

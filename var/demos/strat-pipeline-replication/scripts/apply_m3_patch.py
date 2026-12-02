@@ -39,6 +39,7 @@ ATTACHMENT_TRANSFORM = FIXTURE / "patches/0004-jira-attachment-runtime-url.py"
 SMOKE_CONFIG_TRANSFORM = FIXTURE / "patches/0005-emulator-smoke-config.py"
 NO_WORK_TRANSFORM = FIXTURE / "patches/0006-no-work-pipeline-post.py"
 API_BODIES_TRANSFORM = FIXTURE / "patches/0007-otel-api-bodies.py"
+MODEL_RELAY_TRANSFORM = FIXTURE / "patches/0008-model-relay.py"
 
 
 def run(command: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -159,6 +160,7 @@ def main() -> int:
             (SSL_TRANSFORM, "apply_strat_pipeline"),
             (NO_WORK_TRANSFORM, "apply"),
             (API_BODIES_TRANSFORM, "apply"),
+            (MODEL_RELAY_TRANSFORM, "apply"),
         ],
     )
     dashboard = publish(

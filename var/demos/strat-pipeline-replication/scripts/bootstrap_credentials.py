@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Bootstrap the M2 Jira/GitLab credentials for the strat-pipeline fixture.
+"""Bootstrap the M2 Jira/GitLab/model credentials for the strat-pipeline fixture.
 
 Raw tokens exist only in memory and in the target GitLab variable store. The
-generated report contains metadata only.
+generated report contains metadata only. Model traffic goes through Model
+Relay: the pipeline gets a relay Messages API key (``MODEL_RELAY_API_KEY``)
+and the in-cluster relay URL (``MODEL_RELAY_URL``), never a Google credential.
 """
 
 from __future__ import annotations
@@ -28,6 +30,8 @@ JIRA_EMAIL = "aipcc-agentic-jira-bot@redhat.com"
 JIRA_DISPLAY_NAME = "AIPCC Agentic Jira Bot"
 JIRA_TOKEN_NAME = "strat-pipeline-replication"
 GITLAB_TOKEN_NAME = "strat-pipeline-replication"
+RELAY_PROJECT = "breadboard"
+RELAY_CLIENT_ID = "strat-pipeline-replication"
 
 
 def basic_auth(username: str, password: str) -> str:
@@ -141,6 +145,49 @@ def create_gitlab_token(gitlab: Api) -> str:
     return created["token"]
 
 
+def relay_admin(admin_url: str) -> Api:
+    encoded = kubectl_secret_value("model-relay-admin", "admin-api-key")
+    if not encoded:
+        raise RuntimeError("Secret model-relay-admin is missing; deploy Model Relay first")
+    key = base64.b64decode(encoded).decode().strip()
+    return Api(admin_url, {"Authorization": f"Bearer {key}"})
+
+
+def validate_relay_key(api_url: str, key: str) -> bool:
+    try:
+        Api(api_url, {"x-api-key": key}).request("GET", "v1/models")
+    except (ApiError, RuntimeError):
+        return False
+    return True
+
+
+def create_relay_key(relay: Api) -> str:
+    """Issue this fixture's relay key, revoking its earlier ones afterwards."""
+    base = f"projects/{RELAY_PROJECT}/credentials"
+    listing = relay.request("GET", f"{base}?limit=500")
+    rows = listing.get("items", []) if isinstance(listing, dict) else listing
+    previous = [row["key_id"] for row in rows if row.get("client_id") == RELAY_CLIENT_ID]
+    issued = relay.request(
+        "POST",
+        base,
+        {
+            "client_id": RELAY_CLIENT_ID,
+            "token_type": "maas",
+            "name": "strat-pipeline replication CI",
+            "expiresIn": "90d",
+            "models": [],
+            "backends": ["anthropic"],
+            "catalog_models": True,
+            "vertex_catalog_models": False,
+            "mock_adc": False,
+            "exchange_only": False,
+        },
+    )
+    for key_id in previous:
+        relay.request("DELETE", f"{base}/{key_id}")
+    return issued["api_key"]
+
+
 def get_variable(gitlab: Api, project_id: int, key: str) -> dict | None:
     try:
         return gitlab.request("GET", f"projects/{project_id}/variables/{quote(key, safe='')}")
@@ -187,8 +234,9 @@ def main() -> int:
     parser.add_argument("--gitlab-admin-password", default=os.getenv("GITLAB_ADMIN_PASSWORD", "admin"))
     parser.add_argument("--github-runtime-url", default=os.getenv("GITHUB_RUNTIME_URL", "https://github-emulator.ai-pipeline.svc.cluster.local"))
     parser.add_argument("--gitlab-runtime-url", default=os.getenv("GITLAB_RUNTIME_URL", "https://gitlab-emulator.ai-pipeline.svc.cluster.local"))
-    parser.add_argument("--gcp-project-id", default=os.getenv("GCP_PROJECT_ID"))
-    parser.add_argument("--gcp-service-account-key", default=os.getenv("GCP_SERVICE_ACCOUNT_KEY"))
+    parser.add_argument("--relay-admin-url", default=os.getenv("MODEL_RELAY_ADMIN_URL", "https://relay.local/api/private/v1"))
+    parser.add_argument("--relay-api-url", default=os.getenv("MODEL_RELAY_API_URL", "https://relay-api.local"))
+    parser.add_argument("--relay-runtime-url", default=os.getenv("MODEL_RELAY_RUNTIME_URL", "http://model-relay.ai-pipeline.svc.cluster.local:8080"))
     args = parser.parse_args()
 
     jira_admin = Api(args.jira_url, {"Authorization": basic_auth(args.jira_admin_user, args.jira_admin_password)})
@@ -214,12 +262,10 @@ def main() -> int:
     if not gitlab_token or not validate_gitlab_token(args.gitlab_api, gitlab_token):
         gitlab_token = create_gitlab_token(gitlab)
 
-    gcp_project_id = args.gcp_project_id
-    if not gcp_project_id:
-        encoded_project = kubectl_secret_value("pipeline-secrets", "ANTHROPIC_VERTEX_PROJECT_ID")
-        if encoded_project:
-            gcp_project_id = base64.b64decode(encoded_project).decode().strip()
-    gcp_key = args.gcp_service_account_key or kubectl_secret_value("gcp-credentials", "credentials.json")
+    existing_relay_var = get_variable(gitlab, project_id, "MODEL_RELAY_API_KEY")
+    relay_key = existing_relay_var.get("value") if existing_relay_var else None
+    if not relay_key or not validate_relay_key(args.relay_api_url, relay_key):
+        relay_key = create_relay_key(relay_admin(args.relay_admin_url))
 
     ensure_variable(gitlab, project_id, "JIRA_SERVER", args.jira_runtime_url, masked=False, description="M2 in-cluster Jira emulator endpoint")
     ensure_variable(gitlab, project_id, "JIRA_USER", JIRA_EMAIL, masked=False, description="M2 Jira bot email")
@@ -229,6 +275,8 @@ def main() -> int:
     ensure_variable(gitlab, project_id, "CAPTURE_API_BODIES", "1", masked=False, description="M3 opt-in Claude API body capture for restricted emulator job artifacts")
     ensure_variable(gitlab, project_id, "JIRA_API_TOKEN", jira_token, masked=True, description="M2 Jira bot PAT")
     ensure_variable(gitlab, project_id, "RESULTS_PUSH_TOKEN", gitlab_token, masked=True, description="M2 GitLab results push PAT")
+    ensure_variable(gitlab, project_id, "MODEL_RELAY_URL", args.relay_runtime_url, masked=False, description="In-cluster Model Relay Messages API for Claude Code")
+    ensure_variable(gitlab, project_id, "MODEL_RELAY_API_KEY", relay_key, masked=True, description=f"Model Relay key (project {RELAY_PROJECT}, client {RELAY_CLIENT_ID})")
 
     ensure_variable(gitlab, dashboard_project_id, "GITHUB_GIT_URL", args.github_runtime_url, masked=False, description="M3 in-cluster GitHub emulator Git endpoint for dashboard")
     ensure_variable(gitlab, dashboard_project_id, "GITLAB_GIT_URL", args.gitlab_runtime_url, masked=False, description="M3 in-cluster GitLab emulator Git endpoint for dashboard data")
@@ -236,14 +284,10 @@ def main() -> int:
     ensure_variable(gitlab, dashboard_project_id, "DATA_REPO_TOKEN", gitlab_token, masked=True, description="M3 GitLab PAT for dashboard data checkout")
 
     warnings = []
-    if gcp_project_id:
-        ensure_variable(gitlab, project_id, "GCP_PROJECT_ID", gcp_project_id, masked=False, description="Vertex project used by strat-pipeline")
-    else:
-        warnings.append("GCP_PROJECT_ID was not available; provide it before M4")
-    if gcp_key:
-        ensure_variable(gitlab, project_id, "GCP_SERVICE_ACCOUNT_KEY", gcp_key, masked=True, description="Base64 GCP credential JSON for strat-pipeline")
-    else:
-        warnings.append("GCP_SERVICE_ACCOUNT_KEY was not available; provide it before M4")
+    # Earlier bootstraps stored a Vertex credential; the pipeline no longer reads it.
+    for stale in ("GCP_PROJECT_ID", "GCP_SERVICE_ACCOUNT_KEY"):
+        if get_variable(gitlab, project_id, stale) is not None:
+            gitlab.request("DELETE", f"projects/{project_id}/variables/{stale}")
 
     ca_ready = kubectl_object_exists("configmap", "internal-ca-cert", "ai-pipeline") and kubectl_object_exists("secret", "gitlab-runner-ca", "gitlab-runner")
     if not ca_ready:
@@ -266,9 +310,10 @@ def main() -> int:
             "dashboard_project_id": dashboard_project_id,
             "dashboard_data_token_variable": "DATA_REPO_TOKEN",
         },
+        "model_relay": {"project": RELAY_PROJECT, "client_id": RELAY_CLIENT_ID, "runtime_url": args.relay_runtime_url, "key_variable": "MODEL_RELAY_API_KEY"},
         "ci_variables": {
-            "pipeline_visible": ["JIRA_SERVER", "JIRA_USER", "GITHUB_GIT_URL", "GITLAB_GIT_URL", "NO_SSL_VERIFY", "CAPTURE_API_BODIES"] + (["GCP_PROJECT_ID"] if gcp_project_id else []),
-            "pipeline_masked": ["JIRA_API_TOKEN", "RESULTS_PUSH_TOKEN"] + (["GCP_SERVICE_ACCOUNT_KEY"] if gcp_key else []),
+            "pipeline_visible": ["JIRA_SERVER", "JIRA_USER", "GITHUB_GIT_URL", "GITLAB_GIT_URL", "NO_SSL_VERIFY", "CAPTURE_API_BODIES", "MODEL_RELAY_URL"],
+            "pipeline_masked": ["JIRA_API_TOKEN", "RESULTS_PUSH_TOKEN", "MODEL_RELAY_API_KEY"],
             "dashboard_visible": ["GITHUB_GIT_URL", "GITLAB_GIT_URL", "NO_SSL_VERIFY"],
             "dashboard_masked": ["DATA_REPO_TOKEN"],
         },

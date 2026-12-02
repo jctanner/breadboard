@@ -17,7 +17,7 @@ python3 var/demos/fullsend-entrypoint-poc/strategy-ci/publish.py --enable-runner
 
 The script uses the existing project and runner registration, installs the M5
 bot's Basic credentials from `ai-pipeline/fullsend-strategy-jira`, and publishes
-without running CI. It preserves results/GCP/Org Pulse inputs and native main.
+without running CI. It preserves results/Org Pulse inputs and native main.
 `--enable-runner` requires exactly one maintained `glemu-k8s-runner`; it adds
 privilege and independent emptyDirs to each job pod, then restarts its manager.
 It never mounts the host Podman socket or storage. Destroying a job pod removes
@@ -27,14 +27,27 @@ persistent in deployment/reset automation and validate convergence.
 ## Required inputs before playing single-rfe
 
 - `RFE_KEY=RHAIRFE-1` as a pipeline variable.
-- `VERTEX_CREDENTIALS_JSON`: existing Breadboard Vertex credential JSON,
-  provisioned as a masked variable from `ai-pipeline/gcp-credentials`.
-  Authorized-user ADC is explicitly approved by the user for this POC.
-- `ANTHROPIC_VERTEX_PROJECT_ID`: that credential's permitted Vertex project.
+- `MODEL_RELAY_API_KEY`: masked Model Relay key. All Breadboard model traffic
+  goes through Model Relay; `publish.py` issues a 90-day MaaS key for client
+  `fullsend-entrypoint-strategy-ci` in relay project `breadboard` (reading the
+  relay admin key from `ai-pipeline/model-relay-admin` in memory) and keeps a
+  working one on later runs. It also deletes the variables of the former
+  direct-Vertex setup (`VERTEX_CREDENTIALS_JSON`, `ANTHROPIC_VERTEX_PROJECT_ID`,
+  `CLOUD_ML_REGION`, `CLAUDE_CODE_USE_VERTEX`). The relay project needs an
+  upstream account (`make host-relay-assign UPSTREAM=<account>`).
+- `BREADBOARD_DOMAIN` (CI file, rendered by `publish.py` from the environment):
+  the relay is `https://relay-api.<domain>`.
 - `RESULTS_PUSH_TOKEN`: masked GitLab results repository credential.
 - `ORG_PULSE_API_TOKEN`: masked publication credential.
 - `FULLSEND_GITLAB_ANALYST_TOKEN`: the Fullsend triage-role forge credential,
   if required by the selected feature build.
+
+Before `fullsend run`, `relay-harness.py` (published as
+`ci-scripts/fullsend-relay-harness.py`) rewrites the job's disposable checkout
+of the pinned harnesses: no `vertex-ai` provider, Vertex profile, ADC host
+file or Vertex sandbox variables; Claude uses `ANTHROPIC_BASE_URL` at the relay
+with `ANTHROPIC_API_KEY` expanded from `MODEL_RELAY_API_KEY`, trusts the mounted
+local CA, and the sandbox policy allows the relay host.
 
 The fork revision is pinned in CI and checked on every job. Source metadata,
 Fullsend binary revision/checksum, image versions, logs, and run outputs are
@@ -51,8 +64,8 @@ separate read of the published feature, not merely pipeline success.
 
 The real run is recorded in the M6 ledger task: pipeline 2037/job 3955,
 RHAIRFE-1 → RHAISTRAT-1, result run 20261006-165222.
-The user approved the existing Breadboard Vertex credentials, superseding
-the dedicated-service-account requirement. Trusted local-service access, real phase execution, result publication,
+That run used the then-approved Breadboard Vertex credentials; the demo now
+uses Model Relay instead and has not been re-run since. Trusted local-service access, real phase execution, result publication,
 timeout/cancellation and hard-pod removal have been verified; the final
 fresh-pod recovery check is recorded in the ledger. The updated fork uses opaque local-service tunnels with certificate and
 hostname verification in clients; public GitHub retains HTTP inspection.
@@ -94,7 +107,7 @@ defaults and historical M6 evidence remain unchanged (M6 used 4.8).
 
 `publish.py` without run options republishes CI without starting strategy work.
 `../runner-validation/publish.py --diagnostic model-smoke` selects only the feature build and a one-turn
-Vertex smoke in the normal OpenShell CI image. It derives a smoke harness
+model smoke (through Model Relay) in the normal OpenShell CI image. It derives a smoke harness
 from the pinned strategy harness and launches the generated `fullsend-claude`
 helper with tools disabled. It does not reset Jira, process RHAIRFE-1, create
 strategy artifacts or publish results. Existing credentials, hooks, image pins,
@@ -105,7 +118,8 @@ closing the gate; an echoed CLI flag alone is insufficient. A failed or
 unavailable 4.6 request must not fall back to the moving opus alias.
 
 Verified in pipeline **2047**, model-smoke job **3981**: assistant response and
-result canonicalModel report `claude-opus-4-6`, provider `vertex`, one turn
+result canonicalModel report `claude-opus-4-6`, provider `vertex` (before the
+move to Model Relay), one turn
 with nonzero usage. Claude Code v2.1.260; pinned strategy source `68614f6`.
 Artifacts contain no managed credential matches; cleanup exit 0 with no
 containers or job network remaining. Full evidence and the corrected initial

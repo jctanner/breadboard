@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run one native strat-creator agent with released Fullsend, then always
-# release the locks the host pre-script recorded.
+# release the locks the host pre-script recorded. All model traffic goes
+# through Model Relay (MODEL_RELAY_API_KEY); configure.py rewrites the pinned
+# harness's Vertex route in the job's checkout.
 #
 # Usage: strategy.sh strat-single|strat-batch
 set -Eeuo pipefail
@@ -8,7 +10,7 @@ set -Eeuo pipefail
 AGENT="${1:?usage: strategy.sh strat-single|strat-batch}"
 case "$AGENT" in strat-single|strat-batch) ;; *) echo "unknown agent $AGENT" >&2; exit 2 ;; esac
 : "${CI_PROJECT_DIR:?}" "${CI_JOB_ID:?}" "${FULLSEND_VERSION:?}" "${FULLSEND_TARBALL_SHA256:?}"
-: "${VERTEX_CREDENTIALS_JSON:?}" "${ANTHROPIC_VERTEX_PROJECT_ID:?}"
+: "${MODEL_RELAY_API_KEY:?}"
 : "${JIRA_SERVER:?}" "${JIRA_USER:?}" "${JIRA_TOKEN:?}"
 if [[ "$AGENT" == strat-single ]]; then : "${RFE_KEY:?}"; fi
 
@@ -22,6 +24,10 @@ export FULLSEND_CI_ARTIFACTS_DIR="$ARTIFACTS"
 
 # The harness pins the model; ambient CI overrides must not outrank it.
 unset FULLSEND_MODEL FULLSEND_FALLBACK_MODELS ANTHROPIC_MODEL
+# No direct provider route: never inherit Vertex or Anthropic credentials.
+unset VERTEX_CREDENTIALS_JSON GOOGLE_APPLICATION_CREDENTIALS CLAUDE_CODE_USE_VERTEX
+unset ANTHROPIC_VERTEX_PROJECT_ID ANTHROPIC_VERTEX_BASE_URL GOOGLE_CLOUD_PROJECT
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
 
 # Released Fullsend, verified against the published checksum.
 tarball="$TOOLS/fullsend_${FULLSEND_VERSION}_linux_amd64.tar.gz"
@@ -42,8 +48,6 @@ export STRAT_RUN_ID="gitlab-job-$CI_JOB_ID"
 export STRAT_STATE_DIR="$ARTIFACTS/strat-state"
 export STRAT_LOCAL_CA_FILE=/etc/gitlab-runner/certs/ca.crt
 export STRAT_PUBLISH_DIR="$CI_PROJECT_DIR/strat-publish"
-export GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-$ANTHROPIC_VERTEX_PROJECT_ID}"
-export CLOUD_ML_REGION="${CLOUD_ML_REGION:-global}"
 # Fullsend 0.43.0 rejects any ${VAR} the harness references that is unset on
 # the host (empty is allowed), so define every optional one explicitly.
 export RFE_KEY="${RFE_KEY:-}"
@@ -56,26 +60,8 @@ export ORG_PULSE_URL="${ORG_PULSE_URL:-}" ORG_PULSE_API_TOKEN="${ORG_PULSE_API_T
 export SSL_CERT_FILE="$CI_PROJECT_DIR/.ci-ca-bundle.pem"
 export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE" GIT_SSL_CAINFO="$SSL_CERT_FILE"
 
-# Job-local credential file, mounted into the sandbox by the harness.
-export GOOGLE_APPLICATION_CREDENTIALS="$CI_PROJECT_DIR/.vertex-credentials.json"
-trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
-(
-  umask 077
-  python3 - <<'CREDENTIAL'
-import base64, json, os
-from pathlib import Path
-raw = os.environ['VERTEX_CREDENTIALS_JSON']
-try:
-    credential = json.loads(raw)
-except json.JSONDecodeError:
-    credential = json.loads(base64.b64decode(raw))
-if credential.get('type') not in ('authorized_user', 'service_account'):
-    raise SystemExit('Unsupported Vertex credential type')
-Path(os.environ['GOOGLE_APPLICATION_CREDENTIALS']).write_text(json.dumps(credential))
-print(f"vertex credential type: {credential['type']}")
-CREDENTIAL
-)
-unset VERTEX_CREDENTIALS_JSON
+# Route the harness through Model Relay (writes integration.json).
+python3 "$CI_SCRIPTS/agent-led-configure.py" "$TARGET"
 
 redact() { python3 -u "$CI_SCRIPTS/agent-led-redact.py" --stream; }
 

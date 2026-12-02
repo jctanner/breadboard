@@ -5,6 +5,10 @@ strategy project and masked CI variables from M6, with a separate
 `feat/fullsend-runner-validation` branch. Native `main`, the M6 workflow,
 Jira issues and results are preserved.
 
+Model calls use the project's masked `MODEL_RELAY_API_KEY`, which
+`../strategy-ci/publish.py` provisions; run it first. Set `BREADBOARD_DOMAIN`
+so the published CI file names the stack's relay.
+
 Supply `GITLAB_API_TOKEN` and `GITLAB_CA_FILE` through secret management:
 
 ```bash
@@ -20,7 +24,8 @@ M1 nested smoke into a validation branch based on native main. Checks:
 - Ordinary Alpine CI and artifact upload using `k8s-incluster`.
 - Native UBI/Claude installation, trusted local Jira bot read and native
   processed-RFE exclusion using the original `setup-claude-ci.sh` and pinned
-  public strategy fork. No model call or issue/result write occurs.
+  public strategy fork. No model call or issue/result write occurs, so the
+  job passes the native setup an empty `GCP_SERVICE_ACCOUNT_KEY`.
 - Nested Podman execution, bind output, nonzero exit propagation, DNS/HTTPS
   and empty-container cleanup.
 - Two simultaneous feature Fullsend/OpenShell connectivity jobs using
@@ -49,7 +54,8 @@ as a failed capability claim.
 
 For deployment/reset regression and rollback instructions, see
 [`docs/deployment/gitlab-runner.md`](../../../../docs/deployment/gitlab-runner.md).
-M6 separately proves actual Vertex create/refine/review and publication;
+M6 separately proved actual create/refine/review and publication (on Vertex,
+before the move to Model Relay);
 this fixture checks runner compatibility without repeating those writes.
 
 ## Failure artifact check
@@ -65,7 +71,8 @@ job is separate from the passing capability matrix.
 Use `publish.py --diagnostic sandbox-connectivity`, `--diagnostic model-smoke`,
 or `--diagnostic lifecycle-check --lifecycle cancel|timeout|hard-kill`. These
 select only the feature build and chosen diagnostic. Ordinary/native/concurrent
-capability probes are excluded. The smoke uses one tool-free Vertex turn and
+capability probes are excluded. The smoke uses one tool-free model turn through
+Model Relay and
 the pinned strategy helper; lifecycle checks hold without strategy/model work.
 These diagnostics are excluded from the normal strategy branch.
 
@@ -79,7 +86,7 @@ fixture; this validation is excluded from normal strategy CI.
 `publish.py --diagnostic architecture-fetch` runs the pinned
 `scripts/fetch-architecture-context.sh` in a temporary directory inside a
 sandbox using the pinned strategy policy and image, with no model, Jira,
-results or Vertex credentials. It passes only if the fetch exits 0, sparse
+results or model credentials. It passes only if the fetch exits 0, sparse
 checkout holds exactly `architecture/<LATEST_VERSION>` and `overlays`, that
 version is the newest in the tree, the clone is shallow with `blob:none`, and
 document and overlay files have content. Unauthenticated POSTs to

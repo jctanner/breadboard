@@ -33,7 +33,7 @@ strace to agent processes; it preserves OpenShell's process restrictions.
 Attachment is sampled, so initial syscalls before attachment can be missed.
 
 Inference uses `https://relay-api.local/v1/messages`. The relay project
-`vertex-shim-local` selects its configured upstream account; clients receive
+`breadboard` selects its configured upstream account; clients receive
 no upstream Google or EnMaaS credential. A relay-issued, Opus-only client key
 is stored in the masked `MODEL_RELAY_API_KEY` GitLab variable, scoped to the
 `fullsend-claude-workflow` environment. `provision.py` reads the existing

@@ -287,8 +287,20 @@ sudo rm <that file> && sudo update-ca-trust
    token scoped to the repository; all 10 sandbox assertions in
    `behaviour-results.json` passed, including the forge binding that replaced
    the dropped sandbox patches. Evidence: `var/conformance/run-1`, log
-   `logs/cc136-conformance-20261202.log`. A model-backed (relay) triage run is
-   not yet done.
+   `logs/cc136-conformance-20261202.log`.
+   **Model-backed run — passed 2026-12-02:** run 4 with `runtime: claude`,
+   `FULLSEND_MODEL=gateway/claude-opus-5-5`, through relay project `breadboard`
+   (Fullsend's inference gateway route, api-key auth). The agent really
+   triaged: labels `documentation`, `triaged`, a substantive comment by
+   `fullsend-triage[bot]`, cost $0.35. Evidence `var/conformance/run-4`.
+   Afterwards `triage-target` went back to `runtime: dummy`; the repo secret
+   `FULLSEND_INFERENCE_GATEWAY_API_KEY` and the `inference.gateway` block stay.
+   `FULLSEND_MODEL` must stay unset for dummy runs: with a `gateway/` model the
+   dummy runtime refuses to start (run 9 failed that way), and run 11 passed
+   10/10 once it was deleted. To repeat the model run, set `runtime: claude`
+   and the `FULLSEND_MODEL` variable again. `seed-model-relay.py`'s shim
+   check rejects this repo falsely: its shim uses `secrets: inherit`, which
+   does pass the key.
 5. **Corsair recipe demo** (`var/demos/fullsend-claude-workflow`): files kept
    and now domain-aware, but its GitLab project/branch/CI variables, results
    repo, Jira fixtures and relay credential were wiped. It needs re-seeding

@@ -1,0 +1,268 @@
+# CC-136: corsair (testbox) maintenance — sync, origins, `*.testbox.local`, redeploy
+
+Date: 2026-12-01 → 2026-12-02. Host: corsair (`testbox`, 192.168.1.145).
+Agent: Claude Opus 5.5, launched by the Command Center at jtanner's request.
+
+## Outcome
+
+Corsair now runs a **fresh** Breadboard stack on `BREADBOARD_DOMAIN=testbox.local`
+with a new NameConstraints-critical internal CA, built entirely from local
+source (`BREADBOARD_IMAGE_SOURCE=local`) of the synced checkouts, including
+Fullsend at current upstream `main` with a rebased patch set. All public
+service names pass a verified-TLS smoke test against the new CA. Nothing was
+pushed upstream.
+
+Still open: relay upstream accounts (jtanner), then relay projects/tokens and
+dependent secrets (agent), Workflow Dojo deploy, re-entry of non-generated
+credential secrets, a Fullsend runtime conformance run, and client steps.
+
+## Decisions (jtanner, 2026-12-01)
+
+| question | decision |
+| --- | --- |
+| Domain switch / CA migration | **Fresh cluster** (not in-place CA migration) |
+| Restore data into the fresh stack | **None — start clean** (backups kept) |
+| Hand-entered secrets | **Delete namespace entirely**; re-enter afterwards |
+| Export old CA private key for rollback | **No** |
+| Image source | **All local source builds** |
+| Fullsend | **Rebase the patch set onto latest upstream now** |
+| Relay | jtanner sets up upstream accounts; agent then makes projects/tokens/k8s secrets |
+
+Why a migration was unavoidable: corsair still ran the original
+**unconstrained** root (no NameConstraints, 174 days old) on the default
+`local` domain. Current `check_ca_compatibility.py` refuses that CA for any
+domain, including `local`, so any redeploy from current code needed the
+documented CA migration or a fresh install.
+
+## 1. Breadboard rebase
+
+- Before: `main` 9 ahead / 67 behind `origin/main` (1ec15cee5). None of the 9
+  local commits were upstream (not even patch-equivalent).
+- Rebased all 9 (CC-20 ledger updates, BT-B4, CC-15 initiatives harness +
+  dashboard job-overrides, review-finding bugfiles, #9211 patch 0022, vertex
+  retirement). Conflicts in `.ledger/PLAN.md`, `deploy/pipeline-agent/Dockerfile`,
+  `deploy/scripts/05b-build-agent.sh` resolved by keeping both sides (upstream
+  TLS/Node hardening + local `CLAUDE_CODE_VERSION`/`AGENT_IMAGE_TAG`).
+- Old tip kept: branch `backup/main-pre-cc136-20261201` (c729e5259).
+- Branch `initiative-tests` (51 automated publish commits) left untouched.
+- Untracked files (`.ledger/reviews/`, SESSION_*.sh, seed-model-relay.py,
+  pr7 follow-up note) preserved.
+- New local commits on top (not pushed):
+  - `deploy: point clone inventory at moved component repositories`
+  - `make: pass BREADBOARD_IMAGE_SOURCE through sudo to deploy-all` (bug:
+    `BREADBOARD_IMAGE_SOURCE=local make host-deploy-all` silently deployed pins)
+  - `demos(fullsend-claude-workflow): follow BREADBOARD_DOMAIN instead of *.local`
+  - `fullsend: rebase the patch set onto current upstream main (CC-136)`
+  - `deploy: define SCRIPT_DIR in 28-deploy-hooksink.sh` (bug: deploy-all
+    stopped at hooksink with `SCRIPT_DIR: unbound variable`)
+  - this note.
+- GitHub SSH from corsair was denied at first; jtanner added corsair's key to
+  GitHub during the session, and all remotes now use `git@`.
+
+## 2. Component repositories
+
+Inventory source: `deploy/scripts/00-clone-component-repos.sh` and
+`deploy/dependencies.json`. Every new location was confirmed with
+`git ls-remote` (same HEAD as the redirecting old path) before rewriting.
+
+| repo | old origin | new origin | branch | ahead/behind before → after | local work kept |
+| --- | --- | --- | --- | --- | --- |
+| github-emulator | jctanner/github-emulator | **fullsend-ai/github-emulator** | main | 0/221 → 0/0 | stash@{0} (2026-10-26 rebase stash) |
+| gitlab-emulator | jctanner/gitlab-emulator | unchanged | main | 0/1 → 0/0 | 3 uncommitted UI edits (web.css, base.html, repo_job_detail.html) |
+| jira-emulator | jctanner/jira-emulator | unchanged | main | 1/10 → 1/0 | docs commit rebased (6dc2948); `backup/main-pre-cc136-20261201` |
+| markov | vokramd/markov | unchanged (already moved) | main | 0/78 → 0/0 | — |
+| markovd | vokramd/markovd | unchanged (`.git` suffix normalised) | main | 0/5 → 0/0 | branches feat/cli-run-start-times, feat/run-scheduling |
+| observatory | opendatahub-io/observatory | **jctanner/observatory** | main | 0/1 → 0/0 | branch feature/chat-knowledgebase (1 commit) |
+| model-relay | jctanner/model-relay | unchanged | main | 0/24 → 0/0 | branch feat/vertex-upstream-accounts |
+| hooksink | — (missing) | jctanner/hooksink (cloned) | main | new | — |
+| fullsend-ai/fullsend | https fullsend-ai/fullsend | git@ fullsend-ai/fullsend | main | 0/1371 → 0/0 | all pr-*/verify-*/cc20-* branches; old series on `breadboard/patches-v054-pre-cc136` |
+| fullsend-ai/agents | https fullsend-ai/agents | git@ fullsend-ai/agents | main | 0/313 → 0/0 | pr-*/verify-* branches; `breadboard/patches-v054-pre-cc136` |
+| org-pulse-core | jctanner-red-hat-data-services fork | unchanged; **added `upstream`** red-hat-data-services | feature/configurable-github-api-url | 1 commit rebased onto upstream v2.0.102 | `backup/feature-configurable-github-api-url-pre-cc136-20261201` |
+| rhai-org-pulse | jctanner-red-hat-data-services fork (+upstream) | unchanged | feature/configurable-forge-hosts | 2 commits rebased onto upstream v1.0.687 | `backup/feature-configurable-forge-hosts-pre-cc136-20261201`; owners.js conflict took upstream (org-explorer view removed) |
+| workflow-dojo | jctanner/claude-workflow-dojo | **jctanner/dojo** (renamed) | main | 0/33 → 0/0 | — |
+| openshell | NVIDIA/openshell | **ai-openshell/openshell** | detached v0.1.4 (pinned) | local main ff'd; HEAD stays v0.1.4 | — |
+| agent-eval-harness | opendatahub-io/agent-eval-harness | **fullsend-ai/agent-eval-harness** | main | 0/105 → 0/0 | — |
+| context-inspector | jctanner/context-inspector | unchanged | main | 0/0 | — |
+
+Fork feature branches are now ahead/behind their fork remotes (rebased
+locally, not pushed). Runtime references to old URLs remain and still work via
+GitHub redirects: `src/dashboard/k8s_orchestrator.py`, `src/dashboard/webapp.py`,
+`scripts/run_eval.sh`, `var/demos/end-to-end/vars.yaml` (agent-eval-harness),
+`var/demos/hallucination-detection/vars.yaml` (observatory).
+
+### Release / "latest" per component
+
+Breadboard pins CalVer GHCR images in `deploy/release-images.json`, but
+jtanner chose local source builds, so every service runs from the synced
+checkout `main` (newer than releases where commits follow a tag):
+
+| component | newest release | deployed |
+| --- | --- | --- |
+| model-relay | 2026.12.01 (+4 commits on main) | source build of main 4e08ac6 |
+| github-emulator | 2026.11.21, now `ghcr.io/fullsend-ai/github-emulator-k3s` (+4) | source build of main 5071162 |
+| gitlab / jira / hooksink | 2026.11.15 / 2026.11.15.1 / 2026.11.15 (= main) | source build |
+| dashboard, fullsend-dashboard, proxy | breadboard 2026.11.15 (lacks local job-overrides) | source build of local main |
+| markov | v0.2.2 (SemVer) | source build of main 718f611 |
+| markovd, observatory, org-pulse, dojo | no CalVer releases | source build |
+| fullsend / agents | — | upstream main ce4e8f4a1 / 2ffecbe5 + rebased patches |
+| OpenShell | 0.1.4 (pinned by Fullsend) | v0.1.4 |
+
+The pins in `release-images.json` were **not** bumped; the github-emulator pin
+should move to the fullsend-ai GHCR namespace when it is next updated.
+
+## 3. Fullsend patch rebase
+
+Full report: [cc136-fullsend-patch-rebase](../tasks/current/cc136-fullsend-patch-rebase.md).
+Against upstream main, 9 of 12 build patches no longer applied. Upstream
+merged/replaced most (fullsend#9049–9056, #8955, #9732, agents#1871, #1873;
+GH_HOST/GH_ENTERPRISE_TOKEN profile design replaces 0016 and agents 0002/0003).
+Kept: build 0005 (allowlist half), 0006, 0012, 0015, 0022; mirror 0003;
+behaviour 0018, 0020; agents 0004. Verified offline (tree comparison, go
+build/vet, touched test suites, agents `make check-bundle`). **A runtime
+conformance/behaviour run on the new stack is still required**, especially for
+the dropped sandbox-to-emulator patches.
+
+## 4. Backups
+
+| what | where |
+| --- | --- |
+| Live relay `/data` (before any change) | `backups/cc136-20261201/model-relay/pvc-hostpath-live.tar.gz` (0600) |
+| **Cold backup of every PVC** (all workloads scaled to 0) | `/data/backups/cc136-20261201/cold/*.tar.zst` (root, 0700; `SHA256SUMS`, `SIZES`; all pass `zstd -t`) |
+| Partial live `backup.sh` run (stopped; superseded) | `backups/2026-12-01_231054/` |
+| Old CA public cert | `backups/cc136-20261201/old-internal-ca-public.crt` (SHA-256 `90:44:B2:66:…:92:7C`) |
+| New CA public cert | `backups/cc136-20261201/testbox-internal-ca.crt` (SHA-256 `67:FD:ED:AD:74:DE:B9:51:69:A8:6E:4B:26:23:10:8C:C1:5A:82:13:0C:F3:AF:F3:31:CA:A6:97:C5:F3:39:B7`, expires 2036-11-29) |
+| Old `.markovd-cli-config.toml` | `backups/cc136-20261201/markovd-cli-config.toml.bak` (0600) |
+
+Cold archive sizes: pipeline-artifacts 6.2G (92G raw), gitlab 2.2G, github
+1.2G, others < 200M. No Secret (including the old CA key) was exported.
+
+Note: `openssl x509 -fingerprint -sha256` combined with `-ext …` prints a
+different value on this host; use the plain form or `-outform DER | sha256sum`.
+
+## 5. Wipe and redeploy
+
+1. Suspended CronJobs; scaled every Deployment/StatefulSet in `ai-pipeline`,
+   `gitlab-runner`, `openshell-system` to 0; cold backup.
+2. `helm uninstall openshell`; `kubectl delete namespace ai-pipeline
+   gitlab-runner openshell-system` (PVs reclaim `Delete`; storage dir emptied).
+   `openshell-sandboxes` (empty, unreferenced) and `agent-sandbox-system` kept.
+3. `make host-deploy-all BREADBOARD_DOMAIN=testbox.local
+   BREADBOARD_IMAGE_SOURCE=local BREADBOARD_UPDATE_HOSTS=1 FORCE_REBUILD=1`
+   → log `logs/cc136-deploy-all-20261201.log`. All builds and deploys succeeded
+   up to `28-deploy-hooksink.sh` (SCRIPT_DIR bug, fixed and committed).
+4. Resumed the remaining deploy-all steps verbatim (hooksink, GitLab runner,
+   OpenShell, ingress proxy, mint, Actions runner, Fullsend seed, waits,
+   validations) → `logs/cc136-deploy-resume-20261202.log`, exit 0.
+   test-cluster, test-certificates and test-application all PASSED; Fullsend
+   seed reported `seeded`.
+
+Corsair `/etc/hosts` gained the managed `# Breadboard services` line
+(127.0.0.1 → `*.local` and `*.testbox.local` names). The pre-existing
+`192.168.1.145 testbox dashboard.local …` line was left as is.
+`.markovd-cli-config.toml` now points at `https://markovd.testbox.local`
+(its token predates the new markovd and needs renewing).
+
+## 6. Smoke test (2026-12-02, verified TLS against the new CA via 192.168.1.145)
+
+| check | result |
+| --- | --- |
+| 22 workloads Running; 12 Certificates Ready | pass |
+| dashboard, fullsend, github, gitlab, jira, markovd, observatory, mlflow, orgpulse, hooksink → `/` | 200, cert verifies |
+| relay `/` 307, relay-api `/` 404, hooksink-admin `/` 307 | cert verifies (expected redirects/404) |
+| `github.local` on the new proxy | TLS verify fails (expected: `.local` no longer in SANs) |
+| GitHub REST repo, `git ls-remote` over HTTPS, `/ui/` | 200 / HEAD 977fd74 / 200 |
+| Jira serverInfo, `/myself` (admin) | ok / 200 |
+| GitLab `/api/v4/version`; runner registered | 17.11.0 emulator / yes |
+| Relay `/healthz`; admin API with key / without | 200 / 200 / 401 |
+| Relay inference `/v1/models` without key | 401 (authenticated inference waits on upstream setup) |
+| markovd `/healthz`, observatory `/health`, mlflow `/health`, org-pulse `/api/healthz`, hooksink `/healthz`, hooksink-admin `/admin/` | 200 |
+| OpenShell gateway | Running |
+| `mint.testbox.local` | not routed by the public proxy (by design; in-cluster only, as before) |
+| `dojo.testbox.local` | 502 until Workflow Dojo is deployed |
+
+## 7. Client steps (p15, rhlaptop, browsers) — for jtanner
+
+Get and check the new CA (from a machine that can reach corsair):
+
+```bash
+scp testbox:workspace/github/jctanner.redhat/breadboard/backups/cc136-20261201/testbox-internal-ca.crt .
+#  rhlaptop:  scp -J tailvm testbox:workspace/github/jctanner.redhat/breadboard/backups/cc136-20261201/testbox-internal-ca.crt .
+openssl x509 -in testbox-internal-ca.crt -outform DER | sha256sum
+#  must be 67fdedad74deb95169a86e4b2623108cc15a82130cf3aff331caa697c5f339b7
+```
+
+Name resolution (machines on the corsair LAN), one line in `/etc/hosts`:
+
+```text
+192.168.1.145 dashboard.testbox.local fullsend.testbox.local github.testbox.local gitlab.testbox.local jira.testbox.local markovd.testbox.local observatory.testbox.local mlflow.testbox.local orgpulse.testbox.local relay.testbox.local relay-api.testbox.local hooksink.testbox.local hooksink-admin.testbox.local dojo.testbox.local
+```
+
+Use `/etc/hosts`, not unicast DNS: `.local` names go to mDNS first on Linux
+(nss-mdns) and macOS, and only the hosts file reliably wins. Remove the old
+`*.local` → corsair entries once nothing needs them.
+
+rhlaptop (reaches corsair only through `tailvm`): no hosts entry needed; use a
+SOCKS tunnel with remote DNS, so names resolve on corsair (its hosts file maps
+them to 127.0.0.1, where the ingress listens):
+
+```bash
+ssh -J tailvm -N -D 1080 testbox
+# browser: SOCKS5 proxy 127.0.0.1:1080 with "proxy DNS when using SOCKS v5"
+# curl:    curl --cacert testbox-internal-ca.crt --socks5-hostname 127.0.0.1:1080 https://dashboard.testbox.local/
+```
+
+Trust the new CA:
+
+```bash
+# Fedora / RHEL (system, curl, Chrome on Fedora via p11-kit)
+sudo cp testbox-internal-ca.crt /etc/pki/ca-trust/source/anchors/breadboard-testbox-ca.crt
+sudo update-ca-trust
+# macOS
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain testbox-internal-ca.crt
+# Firefox (own store): Settings → Privacy & Security → Certificates → View
+#   Certificates → Authorities → Import → trust for websites
+#   (or set security.enterprise_roots.enabled=true to use the system store)
+```
+
+Remove the **old corsair** root (CN "AI Pipeline Internal CA", SHA-256
+`90:44:B2:66:95:98:01:FD:7C:E3:C0:78:91:D0:BB:D5:50:3B:0D:16:8F:D0:B2:79:97:41:02:4E:E2:30:92:7C`).
+Other Breadboard hosts (e.g. w530) use the same CN, so match by fingerprint,
+not name:
+
+```bash
+# Fedora: find the anchor file whose fingerprint matches, then remove it
+for f in /etc/pki/ca-trust/source/anchors/*; do
+  printf '%s ' "$f"; openssl x509 -in "$f" -noout -fingerprint -sha256 2>/dev/null || echo
+done | grep -i '90:44:B2:66'
+sudo rm <that file> && sudo update-ca-trust
+# macOS: Keychain Access → System → "AI Pipeline Internal CA" → check SHA-256 → delete
+# Firefox: Authorities → "AI Pipeline Internal CA" → View → check SHA-256 → Delete or Distrust
+```
+
+## 8. Open items
+
+1. **Relay upstream accounts** — jtanner (relay console `https://relay.testbox.local`).
+   Then the agent creates relay projects/tokens and the dependent secrets:
+   `fullsend-model-relay-key`, `workflow-dojo-relay` (via `host-deploy-dojo`),
+   plus any CI variables. Then authenticated inference smoke test.
+2. **Workflow Dojo** — `make host-deploy-dojo` after step 1 (it provisions its relay key).
+   `09-deploy-ingress-proxy.sh` omits `dojo.<domain>` from corsair's managed
+   `/etc/hosts` line, so dojo will not resolve on corsair (or over the rhlaptop
+   SOCKS path) until that line also lists it.
+3. **Credential secrets not created by the deploy** — jtanner:
+   `gcp-credentials` (`deploy/scripts/11-create-gcp-credentials-secret.sh`
+   from ADC), `gcp-credentials-google-adc`, `gcp-credentials-relay`,
+   `fullsend-strategy-jira`. `observatory-secrets` was recreated with manifest
+   defaults; re-enter `OBSERVATORY_API_KEY`/chat model if it had real values.
+4. **Fullsend runtime conformance** on the new stack (`make host-conformance-*`
+   / behaviour suite), especially for the dropped sandbox patches.
+5. **Corsair recipe demo** (`var/demos/fullsend-claude-workflow`): files kept
+   and now domain-aware, but its GitLab project/branch/CI variables, results
+   repo, Jira fixtures and relay credential were wiped. It needs re-seeding
+   before it can run. Its four `test_invalid_configuration_fails_before_writes`
+   cases fail before and after this work (pre-existing).
+6. `.markovd-cli-config.toml` token renewal for the new markovd.
+7. Release pins not bumped (github-emulator → fullsend-ai namespace, model-relay
+   2026.12.01); runtime old-URL references listed in §2.
+8. Delete `backups/2026-12-01_231054/` (partial) and, once testbox.local is
+   accepted, decide retention for `/data/backups/cc136-20261201/`.

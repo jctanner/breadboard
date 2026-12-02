@@ -258,6 +258,10 @@ sudo rm <that file> && sudo update-ca-trust
      URL `model-relay:8082`, audience names `breadboard`). Dashboard
      `PIPELINE_MODEL_RELAY_PROJECT` is now `breadboard` (manifest + live).
      Verified: token exchange, Vertex catalog, `rawPredict` on Haiku 4.5.
+     Real dashboard job verified 2026-12-02: raw-prompt job
+     `prompt-all-claude-sonnet-5-5-1202-161101-ffd10b` (Claude Code, Vertex
+     mode, `claude-sonnet-5-5`) succeeded; relay telemetry shows its
+     `breadboard-cluster` Vertex requests on `gcp-strat-creator-evals`, HTTP 200.
    - `fullsend-model-relay-key`: MaaS key, client `fullsend-agents`, issued by
      `deploy/fullsend/seed/seed-model-relay.py`'s project/key functions only
      (no repository was changed). Verified: Messages call on Sonnet 4.6.

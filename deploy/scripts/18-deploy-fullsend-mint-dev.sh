@@ -120,9 +120,9 @@ ROLE_TOKENS="$(jq -nc \
 
 echo "==> Creating fullsend-mint-dev credentials secret"
 # The static per-role tokens are no longer what the mint hands out; it mints
-# installation tokens from the role Apps below. This Secret survives for the
-# named legacy direct-token smoke (25-fullsend-direct-token-smoke.yaml), which
-# reads the fullsend token from it directly and is not on the conformance path.
+# installation tokens from the role Apps below. Its last consumer, the legacy
+# direct-token smoke, was removed with the direct-Vertex paths (all model
+# traffic now goes through Model Relay); nothing in this repository reads it.
 kubectl -n ai-pipeline create secret generic fullsend-mint-dev-credentials \
   --from-literal=role-tokens="${ROLE_TOKENS}" \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null

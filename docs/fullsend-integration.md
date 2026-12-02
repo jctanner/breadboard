@@ -109,9 +109,7 @@ profile is named by the code and fix harnesses alone, so a read-only stage
 cannot inherit it. The one local change to those profiles is the emulator's
 host added beside the public ones (`github.local`, read-only, on the
 read-only profile); the conformance script refuses to run if the installed
-profiles have drifted from the mirrored source. The earlier hand-written
-policy, `deploy/fullsend/policies/github-emulator-readonly.yaml`, survives
-only in the legacy direct-token smoke and is not on the conformance path.
+profiles have drifted from the mirrored source.
 A green run's sandbox log reports `denied_action_count=0` in every activity
 summary; run 1746 is the reference. The runner retains status and result
 files in the shared job volume for the dashboard.
@@ -120,12 +118,12 @@ See [fullsend-agent-sandbox.mmd](architecture/diagrams/fullsend-agent-sandbox.mm
 for the sandbox boundary and data paths.
 
 The source deployment definitions are in `deploy/k8s/23*.yaml`,
-`deploy/k8s/24-fullsend-mint-dev.yaml`,
-`deploy/k8s/25-fullsend-direct-token-smoke.yaml`, and
+`deploy/k8s/24-fullsend-mint-dev.yaml`, and
 `deploy/k8s/26-fullsend-dashboard.yaml`. The build and bootstrap scripts are
 under `deploy/scripts/05h-*`, `deploy/scripts/05i-*`, `deploy/scripts/05j-*`,
 `deploy/scripts/17-*`, `deploy/scripts/18-*`, and `deploy/scripts/22-seed-fullsend.sh`.
 Fullsend's own patches, policies, and seed scripts live under
-`deploy/fullsend/`; named legacy compatibility smokes (`19-run-fullsend-direct-token-smoke.sh`,
-`20-run-fullsend-vertex-smoke.sh`, `21-run-fullsend-result-smoke.sh`) are
-separate from this deployed path and are not run by `deploy-all.sh`.
+`deploy/fullsend/`. The former direct-token, Vertex and result smokes were
+removed: they called Vertex directly, and all model traffic now goes through
+Model Relay ([model-relay.md](model-relay.md)); conformance
+(`24-run-conformance-triage.sh`) covers the deployed path.

@@ -96,40 +96,14 @@ kubectl exec -n ai-pipeline deploy/github-actions-runner -- \
   openshell sandbox provider list direct-agent-demo
 ```
 
-Configure and attach an OpenShell provider with usable model credentials before
-expecting Claude Code to answer prompts. The existing `vertex-ai` provider in
-this stack may have no credentials; `openshell provider get vertex-ai` shows
-whether it does. See the [OpenShell Vertex AI provider guide](https://docs.nvidia.com/openshell/latest/providers/google-vertex-ai)
-for setup. A direct launch does not run Fullsend's role selection, mint a
-repository token, or create an Actions run.
-
-For a manual run using this stack's Vertex setup, run the helper against the
-sandbox you created:
-
-```bash
-./scripts/run-openshell-vertex-claude.sh
-```
-
-By default, the helper uses `direct-agent-demo` and `claude-haiku-4-5`; pass a
-sandbox name and model as arguments to override them. It creates the sandbox
-if missing, attaches the `vertex-ai` policy provider if needed, copies the
-contents of the runner-mounted GCP credential file into the sandbox as a
-regular file, verifies the upload, sources
-`ANTHROPIC_VERTEX_PROJECT_ID` and `CLOUD_ML_REGION` from the project root's
-`.env`, and starts Claude through OpenShell's interactive exec API.
-
-This uses the mounted service account key in the sandbox, as the current
-Fullsend harness does. The key is readable by processes in the sandbox; delete
-the sandbox when finished to remove its workspace and copied credential. The
-`vertex-ai` provider attaches the Fullsend network profile; it does not itself
-copy the GCP key into the sandbox.
-
-If Claude reports `403` from `api.anthropic.com`, it reached OpenShell's egress
-proxy and the sandbox policy denied direct Anthropic access. That is expected
-for an unconfigured direct sandbox: it has no provider attached and does not
-inherit the Fullsend workflow's Vertex credentials or policy. Configure a
-working Vertex provider and inference route for OpenShell before retrying; an
-issue-triggered Fullsend job is already wired to use the stack's Vertex path.
+A sandbox made this way has no model credentials. Breadboard sends all model
+traffic through Model Relay ([model-relay.md](model-relay.md)) rather than to
+Vertex or Anthropic directly, so a hand-made sandbox cannot answer prompts
+unless you give it a relay credential yourself. For a working agent in an
+OpenShell sandbox, submit a dashboard job with OpenShell execution
+(`"execution": "openshell"`): it copies the relay credential into the sandbox
+and allows only in-cluster egress, including the relay. An issue-triggered
+Fullsend run uses the relay through its repository's `inference.gateway`.
 
 When Claude Code opens and has a usable provider, give it a small task that
 does not need private data.

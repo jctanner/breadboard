@@ -344,7 +344,7 @@ host-push-vertex-env: ## Update Vertex/Jira secrets from .env and restart reside
 	@echo "==> Updating pipeline secrets from .env..."
 	sudo PROJECT_ROOT="$(HOST_PROJECT_ROOT)" bash deploy/scripts/06-create-secrets.sh
 	@echo "==> Restarting workloads that consume the updated environment..."
-	@for deployment in pipeline-dashboard observatory claude-agent github-actions-runner; do \
+	@for deployment in pipeline-dashboard observatory github-actions-runner; do \
 		if kubectl get deployment "$$deployment" -n ai-pipeline >/dev/null 2>&1; then \
 			kubectl rollout restart "deployment/$$deployment" -n ai-pipeline; \
 		else \

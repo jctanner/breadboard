@@ -121,21 +121,6 @@ else
   echo "==> Claude Code already installed; skipping (set FORCE_UPDATE=1 to refresh)."
 fi
 
-echo "==> Configuring Claude Code for Vertex AI..."
-CLAUDE_VERTEX_BIN="${TARGET_HOME}/bin/claude.vertex"
-install -d -m 755 -o "${TARGET_USER}" -g "${TARGET_GROUP}" "${TARGET_HOME}/bin"
-cat >"${CLAUDE_VERTEX_BIN}" <<'EOF'
-#!/usr/bin/env bash
-
-export CLAUDE_CODE_USE_VERTEX=1
-export CLOUD_ML_REGION=global
-export ANTHROPIC_VERTEX_PROJECT_ID=itpc-gcp-ai-eng-claude
-
-exec "$HOME/.local/bin/claude" "$@"
-EOF
-chown "${TARGET_UID}:${TARGET_GID}" "${CLAUDE_VERTEX_BIN}"
-chmod 755 "${CLAUDE_VERTEX_BIN}"
-
 echo "==> Publishing development tools in /usr/local/bin..."
 declare -A TOOL_PATHS=(
   [brew]="${BREW_BIN}"
@@ -164,7 +149,6 @@ sudo -H -u "${TARGET_USER}" env HOME="${TARGET_HOME}" PATH="${TARGET_PATH}" brew
 sudo -H -u "${TARGET_USER}" env HOME="${TARGET_HOME}" PATH="${TARGET_PATH}" stern --version
 sudo -H -u "${TARGET_USER}" env HOME="${TARGET_HOME}" PATH="${TARGET_PATH}" node --version
 sudo -H -u "${TARGET_USER}" env HOME="${TARGET_HOME}" PATH="${TARGET_PATH}" npm --version
-sudo -H -u "${TARGET_USER}" env HOME="${TARGET_HOME}" PATH="${TARGET_PATH}" claude.vertex --version
 
 if command -v kubectl >/dev/null 2>&1; then
   sudo -H -u "${TARGET_USER}" env HOME="${TARGET_HOME}" PATH="${TARGET_PATH}" kubectl version --client

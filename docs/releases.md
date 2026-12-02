@@ -62,7 +62,6 @@ maintained Compose deployment on origin/main.
   using a CORE_TAG contract; retain that contract and upstream publication.
 - Observatory and markovd: repositories outside jctanner; proposals only until
   separately authorized. Markov's existing SemVer release path is preserved.
-- Workflow Dojo: optional, outside deploy-all.sh; inventory only here.
 - Legacy ai-first-pipeline: generated Dockerfile in a deployment script;
   deferred until it has a maintained reproducible build definition.
 

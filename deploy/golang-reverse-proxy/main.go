@@ -80,7 +80,6 @@ var externalServices = []ExternalService{
 	{Prefix: "relay", Backend: "http://model-relay-admin.ai-pipeline.svc.cluster.local:8081"},
 	{Prefix: "hooksink", Backend: "http://hooksink.ai-pipeline.svc.cluster.local:80"},
 	{Prefix: "hooksink-admin", Backend: "http://hooksink-admin.ai-pipeline.svc.cluster.local:80"},
-	{Prefix: "dojo", Backend: "http://workflow-dojo.ai-pipeline.svc.cluster.local:8080"},
 }
 
 func getBreadboardDomain() string {
@@ -234,7 +233,7 @@ func proxyHandler(w http.ResponseWriter, r *http.Request) {
 
 	if websocketUpgrade(r) {
 		// The server's Read/WriteTimeouts stay on a hijacked connection and
-		// would cut long-lived terminals (Workflow Dojo) after 30s/120s.
+		// would cut long-lived websocket sessions after 30s/120s.
 		rc := http.NewResponseController(w)
 		if err := rc.SetReadDeadline(time.Time{}); err != nil {
 			log.Printf("Cannot clear websocket read deadline: %v", err)

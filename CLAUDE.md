@@ -159,7 +159,6 @@ The active deployment includes:
 | Org Pulse | AI Engineering engineering dashboard (`rhai-org-pulse` on `org-pulse-core`) with its MongoDB, pointed at the emulators; see [`docs/org-pulse.md`](docs/org-pulse.md) |
 | Model Relay | Vertex/Anthropic Messages gateway with usage telemetry and managed upstream accounts (`checkouts/model-relay`); console at `relay.local`, inference at `relay-api.local`; see [`docs/model-relay.md`](docs/model-relay.md) |
 | Hooksink | Webhook sink: a durable receiver for emulator webhooks. Senders sign with sender tokens; consumers read events by cursor, filter or long-poll with consumer tokens; tokens are managed at `hooksink-admin.local` (`checkouts/hooksink`); see [`docs/hooksink.md`](docs/hooksink.md) |
-| Workflow Dojo (optional) | LeetCode-style trainer for Claude workflow scripts with a live Claude shell (`checkouts/workflow-dojo`) at `dojo.local`; not in `deploy-all.sh`; see [`docs/workflow-dojo.md`](docs/workflow-dojo.md) |
 | Traefik, cert-manager, and host proxy | Internal TLS and `*.local` service routing |
 
 Fullsend is GitHub-first. Its current development flow starts from the

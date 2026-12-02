@@ -194,7 +194,7 @@ openssl x509 -in testbox-internal-ca.crt -outform DER | sha256sum
 Name resolution (machines on the corsair LAN), one line in `/etc/hosts`:
 
 ```text
-192.168.1.145 dashboard.testbox.local fullsend.testbox.local github.testbox.local gitlab.testbox.local jira.testbox.local markovd.testbox.local observatory.testbox.local mlflow.testbox.local orgpulse.testbox.local relay.testbox.local relay-api.testbox.local hooksink.testbox.local hooksink-admin.testbox.local dojo.testbox.local
+192.168.1.145 dashboard.testbox.local fullsend.testbox.local github.testbox.local gitlab.testbox.local jira.testbox.local markovd.testbox.local observatory.testbox.local mlflow.testbox.local orgpulse.testbox.local relay.testbox.local relay-api.testbox.local hooksink.testbox.local hooksink-admin.testbox.local
 ```
 
 Use `/etc/hosts`, not unicast DNS: `.local` names go to mDNS first on Linux
@@ -205,7 +205,7 @@ Tailnet machines (verified by jtanner 2026-12-02): use corsair's tailnet
 address instead; the host proxy answers there with the same certificates:
 
 ```text
-100.127.174.106 dashboard.testbox.local fullsend.testbox.local github.testbox.local gitlab.testbox.local jira.testbox.local markovd.testbox.local mlflow.testbox.local observatory.testbox.local orgpulse.testbox.local relay.testbox.local relay-api.testbox.local hooksink.testbox.local hooksink-admin.testbox.local dojo.testbox.local
+100.127.174.106 dashboard.testbox.local fullsend.testbox.local github.testbox.local gitlab.testbox.local jira.testbox.local markovd.testbox.local mlflow.testbox.local observatory.testbox.local orgpulse.testbox.local relay.testbox.local relay-api.testbox.local hooksink.testbox.local hooksink-admin.testbox.local
 ```
 
 Fallback for a machine that can reach corsair only through `tailvm`: no hosts entry needed; use a
@@ -261,16 +261,19 @@ sudo rm <that file> && sudo update-ca-trust
    - `fullsend-model-relay-key`: MaaS key, client `fullsend-agents`, issued by
      `deploy/fullsend/seed/seed-model-relay.py`'s project/key functions only
      (no repository was changed). Verified: Messages call on Sonnet 4.6.
-   - `workflow-dojo-relay`: MaaS key via `make host-deploy-dojo` with
-     `WORKFLOW_DOJO_RELAY_PROJECT=breadboard`. Verified from the dojo pod.
+   - `workflow-dojo-relay`: issued, then revoked when dojo was removed (item 2).
    The account's model list was the relay's built-in Vertex default
    (Opus 4.6, Sonnet 4.6, Haiku 4.5; never saved). The agent added
    `claude-opus-5-5` and `claude-sonnet-5-5` on jtanner's request; both
    answered through the `breadboard` project. `seed-model-relay.py`'s default
    `claude-opus-5-5` therefore works.
-2. **Workflow Dojo — deployed 2026-12-02**, `https://dojo.testbox.local` returns 200
-   (default login admin/admin; change it). `09-deploy-ingress-proxy.sh` still
-   omits `dojo.<domain>` from corsair's managed `/etc/hosts` line.
+2. **Workflow Dojo — removed from Breadboard 2026-12-02** (jtanner: it is a
+   standalone project now). Deleted its Deployment, Service, Secrets and PVC
+   `workflow-dojo-state` (approved), revoked its relay key, and removed its
+   manifest, scripts, Make targets, proxy route/certificate name, clone entry
+   and docs. `dojo.local` stays in the CA's name constraints only because
+   `check_ca_compatibility.py` requires an exact match with existing CAs.
+   `checkouts/workflow-dojo` is left on disk (ignored).
 3. **Credential secrets not created by the deploy** — jtanner:
    `gcp-credentials` (`deploy/scripts/11-create-gcp-credentials-secret.sh`
    from ADC; used directly against Google by Observatory, the Actions runner

@@ -873,7 +873,7 @@
   complete: both smoke passes/archives verified; S1 reviewer loss and S2
   same-model non-stream fallback recorded.
 
-- **Deployed (optional service):** [Workflow Dojo](plans/workflow-dojo-plan.md):
+- **Removed 2026-12-02 (now a standalone project):** [Workflow Dojo](plans/workflow-dojo-plan.md):
   LeetCode-style trainer for Claude workflow scripts at `dojo.local`, with a live
   Claude shell on a Model Relay key; real Workflow runs verified 2026-10-26.
 

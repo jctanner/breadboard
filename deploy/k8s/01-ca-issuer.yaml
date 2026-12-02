@@ -44,6 +44,9 @@ spec:
         - "relay-api.local"
         - "hooksink.local"
         - "hooksink-admin.local"
+        # Workflow Dojo was removed (now standalone), but existing CAs were
+        # issued with this name and check_ca_compatibility.py requires an
+        # exact match; dropping it would force a CA migration.
         - "dojo.local"
         - "svc.cluster.local"
         - ".svc.cluster.local"

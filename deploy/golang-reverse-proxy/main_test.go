@@ -184,7 +184,7 @@ func TestGetBackend(t *testing.T) {
 	services := []string{
 		"github", "jira", "dashboard", "fullsend", "mlflow", "markovd",
 		"observatory", "gitlab", "orgpulse", "relay-api", "relay",
-		"hooksink", "hooksink-admin", "dojo",
+		"hooksink", "hooksink-admin",
 	}
 	for _, svc := range services {
 		localHost := svc + ".local"

@@ -294,8 +294,8 @@ sudo rm <that file> && sudo update-ca-trust
    `claude-sonnet-5-5`. Chat first failed: the relay accepted only
    `anthropic-version: 2023-06-01`, and Observatory's SDK 2.16 sends
    `2026-10-21`. Fixed in `checkouts/model-relay` on local branch
-   `fix/forward-client-anthropic-version` (7e977e4, 6add178, a31e438; not
-   pushed): Messages clients' versions are forwarded as sent, and on Vertex
+   `fix/forward-client-anthropic-version` (7e977e4, 6add178, a31e438),
+   fast-forward merged to model-relay `main` and pushed 2026-12-02: Messages clients' versions are forwarded as sent, and on Vertex
    upstreams also put in the body, mapping `2023-06-01` to
    `vertex-2023-10-16` (Vertex answers "Invalid API version" otherwise and
    rejects a body/header mismatch). Relay `/data` backed up before each of

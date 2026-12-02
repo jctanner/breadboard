@@ -18,6 +18,7 @@ import argparse
 import base64
 import http.client
 import json
+import os
 import socket
 import ssl
 import subprocess
@@ -27,10 +28,12 @@ from urllib.parse import urlencode
 
 NAMESPACE = "ai-pipeline"
 SECRET = "workflow-dojo-relay"
-PROJECT = "vertex-shim-local"
+# The relay project that issues the key; its routing picks the upstream account.
+PROJECT = os.environ.get("WORKFLOW_DOJO_RELAY_PROJECT", "vertex-shim-local")
 CLIENT_ID = "workflow-dojo"
-ADMIN_HOST = "relay.local"
-API_HOST = "relay-api.local"
+DOMAIN = os.environ.get("BREADBOARD_DOMAIN", "local")
+ADMIN_HOST = f"relay.{DOMAIN}"
+API_HOST = f"relay-api.{DOMAIN}"
 MIN_REMAINING_MS = 7 * 24 * 3600 * 1000
 GRANTS = {
     "client_id": CLIENT_ID,
@@ -122,7 +125,7 @@ def main() -> int:
         supplied = sys.stdin.readline().strip()
         status = authenticates(supplied) if supplied else 0
         if status != 200:
-            raise SystemExit(f"The supplied key does not authenticate against relay-api.local (status {status})")
+            raise SystemExit(f"The supplied key does not authenticate against {API_HOST} (status {status})")
         store_secret({"api-key": supplied, "source": "supplied"})
         print(json.dumps({"secret": SECRET, "action": "stored supplied key"}))
         return 0

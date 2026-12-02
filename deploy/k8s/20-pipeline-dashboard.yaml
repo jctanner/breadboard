@@ -98,7 +98,7 @@ spec:
         - name: PIPELINE_MODEL_RELAY_URL
           value: http://model-relay.ai-pipeline.svc.cluster.local:8080/v1
         - name: PIPELINE_MODEL_RELAY_PROJECT
-          value: vertex-shim-local
+          value: breadboard
         - name: PIPELINE_GCP_CREDENTIALS_SECRET
           value: gcp-credentials-relay
         # The local emulator certificates are issued by Breadboard's internal CA.

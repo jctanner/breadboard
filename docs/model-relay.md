@@ -55,7 +55,9 @@ send jobs straight to Google again:
 The `gcp-credentials-relay` Secret holds `credentials.json`, an
 `external_account` ADC configuration whose token URL is the relay's port 8082,
 and `workload-key`, an exchange-only key issued to client `breadboard-cluster`
-in project `vertex-shim-local`. The credential file names the key by absolute
+in the project named by `PIPELINE_MODEL_RELAY_PROJECT` (`breadboard`, whose
+default upstream is the Vertex account `gcp-strat-creator-evals`). The
+credential file's audience must name that same project. The credential file names the key by absolute
 path, so it works only where the Secret is mounted at that path.
 `GOOGLE_CLOUD_PROJECT` is required: without it, Google's auth library resolves
 the project through Cloud Resource Manager, which rejects the relay's token

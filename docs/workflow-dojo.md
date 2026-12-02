@@ -68,8 +68,9 @@ can see (`/v1/models`); the default is `claude-haiku-5-5`
   `python3 deploy/scripts/workflow-dojo-relay-key.py --stdin` and paste it.
   It must authenticate. Later runs keep it while it still works.
 - **No working key:** the script revokes earlier `workflow-dojo` credentials
-  and issues a 90-day MaaS key with `catalog_models` access in
-  `vertex-shim-local`.
+  and issues a 90-day MaaS key with `catalog_models` access in the relay
+  project `WORKFLOW_DOJO_RELAY_PROJECT` (default `vertex-shim-local`). The
+  script reaches the relay at `relay.${BREADBOARD_DOMAIN:-local}`.
 - **Handling:** keys never appear in process arguments or output.
 
 ## Security notes

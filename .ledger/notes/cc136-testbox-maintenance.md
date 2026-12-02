@@ -248,17 +248,31 @@ sudo rm <that file> && sudo update-ca-trust
 
 ## 8. Open items
 
-1. **Relay upstream accounts** — jtanner (relay console `https://relay.testbox.local`).
-   Then the agent creates relay projects/tokens and the dependent secrets:
-   `fullsend-model-relay-key`, `workflow-dojo-relay` (via `host-deploy-dojo`),
-   plus any CI variables. Then authenticated inference smoke test.
-2. **Workflow Dojo** — `make host-deploy-dojo` after step 1 (it provisions its relay key).
-   `09-deploy-ingress-proxy.sh` omits `dojo.<domain>` from corsair's managed
-   `/etc/hosts` line, so dojo will not resolve on corsair (or over the rhlaptop
-   SOCKS path) until that line also lists it.
+1. **Relay wiring — done 2026-12-02.** jtanner added the Vertex upstream
+   `gcp-strat-creator-evals` (GCP project `central-sdlc-ai-eng`, region
+   `global`). The agent created relay project `breadboard` (default upstream
+   `gcp-strat-creator-evals`; the built-in `vertex-shim-local` stays on the
+   mock `default` profile) and one client key per consumer, values never printed:
+   - `gcp-credentials-relay`: exchange-only workload key, client
+     `breadboard-cluster`, plus `credentials.json` (`external_account`, token
+     URL `model-relay:8082`, audience names `breadboard`). Dashboard
+     `PIPELINE_MODEL_RELAY_PROJECT` is now `breadboard` (manifest + live).
+     Verified: token exchange, Vertex catalog, `rawPredict` on Haiku 4.5.
+   - `fullsend-model-relay-key`: MaaS key, client `fullsend-agents`, issued by
+     `deploy/fullsend/seed/seed-model-relay.py`'s project/key functions only
+     (no repository was changed). Verified: Messages call on Sonnet 4.6.
+   - `workflow-dojo-relay`: MaaS key via `make host-deploy-dojo` with
+     `WORKFLOW_DOJO_RELAY_PROJECT=breadboard`. Verified from the dojo pod.
+   The upstream offers only `claude-opus-4-6`, `claude-sonnet-4-6` and
+   `claude-haiku-4-5@20251001`; `seed-model-relay.py` defaults to
+   `claude-opus-5-5`, so pass `--model claude-opus-4-6` when routing repos.
+2. **Workflow Dojo — deployed 2026-12-02**, `https://dojo.testbox.local` returns 200
+   (default login admin/admin; change it). `09-deploy-ingress-proxy.sh` still
+   omits `dojo.<domain>` from corsair's managed `/etc/hosts` line.
 3. **Credential secrets not created by the deploy** — jtanner:
    `gcp-credentials` (`deploy/scripts/11-create-gcp-credentials-secret.sh`
-   from ADC), `gcp-credentials-google-adc`, `gcp-credentials-relay`,
+   from ADC; used directly against Google by Observatory, the Actions runner
+   and the job template), `gcp-credentials-google-adc`,
    `fullsend-strategy-jira`. `observatory-secrets` was recreated with manifest
    defaults; re-enter `OBSERVATORY_API_KEY`/chat model if it had real values.
 4. **Fullsend runtime conformance** on the new stack (`make host-conformance-*`

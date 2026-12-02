@@ -45,15 +45,13 @@ UPSTREAM_BRANCH = "main"
 # A patch in the wrong list does nothing and does it silently.
 PATCH_DIR = ROOT / "deploy" / "fullsend" / "patches" / "agents"
 MIRROR_PATCHES = (
-    "0001-accept-a-configured-github-host.patch",
-    # Local substitutions, not upstream-bound. See each patch header. 0002
-    # replaced an upstream-bound patch that fullsend-ai/agents#1407 made
-    # unsendable: the sandbox now gets a token placeholder, never the token.
-    "0002-local-pass-the-forge-host-into-the-sandbox.patch",
-    "0003-local-allow-the-emulator-in-the-github-profile.patch",
+    # Local substitution, not upstream-bound; see its header. The CC-136
+    # rebase (2026-12-01) dropped the rest: 0001 and 0005 are upstream
+    # (agents#1871, #1873), 0006 is covered by the same host library
+    # (github-host.lib.sh), and 0002/0003 are replaced by fullsend's own
+    # GitHub-server binding (GH_HOST, GH_ENTERPRISE_TOKEN and profile
+    # endpoints for the configured server).
     "0004-local-sandbox-image-with-the-internal-ca.patch",
-    "0005-address-the-configured-github-host-in-the-remaining-ops-libraries.patch",
-    "0006-address-the-configured-github-host-in-the-retro-and-prioritize-ops.patch",
 )
 
 

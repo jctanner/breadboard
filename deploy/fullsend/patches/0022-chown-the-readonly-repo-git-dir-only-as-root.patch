@@ -40,13 +40,13 @@ fork-bash-routing review scenarios. It is a local workaround; the problem
 goes upstream as an issue, not as this patch.
 
 diff --git a/internal/cli/run.go b/internal/cli/run.go
-index 1b769df33..d5b965d3b 100644
+index 4f8d98c00..92effa1dc 100644
 --- a/internal/cli/run.go
 +++ b/internal/cli/run.go
-@@ -2556,12 +2556,7 @@ func runAgent(ctx context.Context, agentName, fullsendDir, outputBase, targetRep
+@@ -2895,12 +2895,7 @@ func runAgent(ctx context.Context, agentName, fullsendDir, outputBase, targetRep
  	// Runs after all repo-directory writes (8a, 8a-2) are complete.
  	// Excludes .git/ so git operations (index.lock, etc.) still work.
- 	if h.ReadonlyRepo {
+ 	if h.RepoReadonly() {
 -		// -prune skips .git traversal entirely; -not -type l prevents symlink traversal.
 -		// chown ensures the sandbox user (run_as_user) owns .git/ after root-owned extraction.
 -		chmodCmd := fmt.Sprintf(
@@ -57,7 +57,10 @@ index 1b769df33..d5b965d3b 100644
  		if _, stderr, exitCode, err := sandbox.Exec(sandboxName, chmodCmd, 30*time.Second); err != nil {
  			printer.StepFail("Could not make repo read-only: " + err.Error())
  			return fmt.Errorf("Read-only repo enforcement failed: %w", err)
-@@ -6211,6 +6206,26 @@ func outputDirExcludeRel(hostRepositoryDir, outputBase string) (string, bool) {
+@@ -7042,6 +7037,26 @@ func outputDirExcludeRel(hostRepositoryDir, outputBase string) (string, bool) {
+ 	return rel, true
+ }
+ 
 +// readonlyRepoCommand returns the shell command that makes the target repo
 +// read-only while leaving .git/ writable, so git operations (index.lock,
 +// etc.) still work. -prune skips .git traversal entirely; -not -type l
@@ -81,14 +84,11 @@ index 1b769df33..d5b965d3b 100644
  // excludeAgentWorkingDirs adds agent working directory patterns to
  // .git/info/exclude so they are invisible to git status and git add.
  // extra holds layout-specific patterns (e.g. host output/ when nested).
- func excludeAgentWorkingDirs(sandboxName, repoDir string, extra []string, printer *ui.Printer) error {
- 	var lines []string
- 	for _, pattern := range agentWorkingDirExcludes {
 diff --git a/internal/cli/run_test.go b/internal/cli/run_test.go
-index 71624a836..c6b30c1fd 100644
+index 991ac0df9..3879c7c8c 100644
 --- a/internal/cli/run_test.go
 +++ b/internal/cli/run_test.go
-@@ -10080,6 +10080,41 @@ func TestForceRemoveAll_ReadOnlyTree(t *testing.T) {
+@@ -10489,6 +10489,41 @@ func TestForceRemoveAll_ReadOnlyTree(t *testing.T) {
  	assert.True(t, os.IsNotExist(err), "directory should be fully removed")
  }
  

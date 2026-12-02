@@ -23,28 +23,34 @@ no change, because Breadboard seeds an emulator org named halfsend.
 Breadboard note: test-only, like 0017; applied by the behaviour-test run, not
 by deploy/scripts/05i-build-fullsend.sh.
 
+Breadboard note (CC-136 rebase, 2026-12-01): upstream added
+ENVIRONMENT=github-emulator (fullsend#9732), which creates the emulator's Apps,
+mint and tokens itself. Breadboard's stack is pre-seeded and runs its own mint,
+so external is kept beside it; the 0017 and 0019 halves of this work are now
+upstream (also #9732) and were dropped.
+
 diff --git a/pkg/behaviourtest/drivers/env/env.go b/pkg/behaviourtest/drivers/env/env.go
-index c6357cca5..88da0721c 100644
+index 0a8781c03..45704dc2e 100644
 --- a/pkg/behaviourtest/drivers/env/env.go
 +++ b/pkg/behaviourtest/drivers/env/env.go
-@@ -65,8 +65,8 @@ func (c RunnerConfig) Validate() error {
- 	if c.CI != "githubactions" {
+@@ -89,8 +89,8 @@ func (c RunnerConfig) Validate() error {
+ 	if c.CI != "githubactions" && c.CI != CIForgejoActions {
  		return fmt.Errorf("unsupported BEHAVIOUR_CI %q", c.CI)
  	}
--	if c.Environment != "dev" && c.Environment != "stage" {
--		return fmt.Errorf("unsupported ENVIRONMENT %q (want dev or stage)", c.Environment)
-+	if c.Environment != "dev" && c.Environment != "stage" && c.Environment != "external" {
-+		return fmt.Errorf("unsupported ENVIRONMENT %q (want dev, stage or external)", c.Environment)
+-	if c.Environment != "dev" && c.Environment != "stage" && c.Environment != "github-emulator" && c.Environment != EnvironmentForgejoDev {
+-		return fmt.Errorf("unsupported ENVIRONMENT %q (want dev, stage, github-emulator, or %s)", c.Environment, EnvironmentForgejoDev)
++	if c.Environment != "dev" && c.Environment != "stage" && c.Environment != "github-emulator" && c.Environment != "external" && c.Environment != EnvironmentForgejoDev {
++		return fmt.Errorf("unsupported ENVIRONMENT %q (want dev, stage, github-emulator, external, or %s)", c.Environment, EnvironmentForgejoDev)
  	}
- 	return nil
- }
+ 	// The Forgejo drivers run only together and only in forgejo-dev, so
+ 	// a Forgejo selection never mixes with GitHub or GitLab drivers.
 diff --git a/pkg/behaviourtest/drivers/env/env_test.go b/pkg/behaviourtest/drivers/env/env_test.go
-index 2e57da1ac..3c62c5c99 100644
+index 95731bd94..30fa75f8b 100644
 --- a/pkg/behaviourtest/drivers/env/env_test.go
 +++ b/pkg/behaviourtest/drivers/env/env_test.go
-@@ -74,3 +74,13 @@ func TestValidate_RejectsEmptyEnvironment(t *testing.T) {
- 	require.Error(t, err)
- 	assert.Contains(t, err.Error(), `unsupported ENVIRONMENT ""`)
+@@ -182,3 +182,13 @@ func TestValidate_RejectsUnknownDriverValues(t *testing.T) {
+ 	require.Error(t, envErr)
+ 	assert.Contains(t, envErr.Error(), `unsupported ENVIRONMENT "forgejo-ext"`)
  }
 +
 +func TestValidate_AcceptsExternal(t *testing.T) {
@@ -57,7 +63,7 @@ index 2e57da1ac..3c62c5c99 100644
 +	require.NoError(t, cfg.Validate())
 +}
 diff --git a/pkg/behaviourtest/drivers/install/repopool_external_mint.go b/pkg/behaviourtest/drivers/install/repopool_external_mint.go
-index 272a2b252..9004288f6 100644
+index f3767e5e3..d571a295e 100644
 --- a/pkg/behaviourtest/drivers/install/repopool_external_mint.go
 +++ b/pkg/behaviourtest/drivers/install/repopool_external_mint.go
 @@ -8,6 +8,7 @@ import (
@@ -78,7 +84,7 @@ index 272a2b252..9004288f6 100644
  func NewRepoPoolExternalMint(pool PoolConfig) (Driver, error) {
  	if err := pool.validate(); err != nil {
  		return nil, fmt.Errorf("external mint factory: %w", err)
-@@ -29,9 +31,26 @@ func NewRepoPoolExternalMint(pool PoolConfig) (Driver, error) {
+@@ -32,9 +34,26 @@ func NewRepoPoolExternalMint(pool PoolConfig) (Driver, error) {
  	newMint := func(mintGroup, orgCredential) (mintDriver, func(), error) {
  		return &externalMintDriver{mintURL: mintURL}, func() {}, nil
  	}
@@ -107,12 +113,12 @@ index 272a2b252..9004288f6 100644
  
  // Compile-time check: NewRepoPoolExternalMint satisfies Factory.
 diff --git a/pkg/behaviourtest/drivers/install/repopool_external_mint_test.go b/pkg/behaviourtest/drivers/install/repopool_external_mint_test.go
-index 752dd4bfc..be19a8f52 100644
+index 12255d280..b2e8b9d3b 100644
 --- a/pkg/behaviourtest/drivers/install/repopool_external_mint_test.go
 +++ b/pkg/behaviourtest/drivers/install/repopool_external_mint_test.go
-@@ -53,3 +53,39 @@ func TestNewRepoPoolExternalMint_HappyPath(t *testing.T) {
+@@ -95,3 +95,39 @@ func TestNewForgejoDev_DoesNotRequireGitHubToken(t *testing.T) {
  	require.NoError(t, err)
- 	assert.Equal(t, "https://mint.test", env.mintURL)
+ 	require.NotNil(t, d)
  }
 +
 +func TestExternalMintSetupOpts_VendoredByDefault(t *testing.T) {
@@ -151,60 +157,54 @@ index 752dd4bfc..be19a8f52 100644
 +	assert.Equal(t, 3, d.Capacity())
 +}
 diff --git a/pkg/behaviourtest/drivers/install/slotpool.go b/pkg/behaviourtest/drivers/install/slotpool.go
-index 3975c3b55..5b5720dd7 100644
+index 7b900c669..6c289ae1b 100644
 --- a/pkg/behaviourtest/drivers/install/slotpool.go
 +++ b/pkg/behaviourtest/drivers/install/slotpool.go
-@@ -126,8 +126,8 @@ func StagePoolLayout(slotsPerOrg int) PoolLayout {
- }
+@@ -127,6 +127,8 @@ func StagePoolLayout(slotsPerOrg int) PoolLayout {
  
  // PoolLayoutForEnvironment returns StagePoolLayout for "stage" and
--// DevPoolLayout otherwise, matching the install factory selection. The
--// slot count honours BEHAVIOUR_POOL_SIZE through envPoolSize, the same
-+// "external" and DevPoolLayout otherwise, matching the install factory
-+// selection. The slot count honours BEHAVIOUR_POOL_SIZE through envPoolSize, the same
+ // "github-emulator" (one org, which the github-emulator factory creates), and
++// "external" (the unsuffixed halfsend org on whatever forge GITHUB_API_URL
++// names, served by an already-running mint), and
+ // DevPoolLayout otherwise, matching the install factory selection. The
+ // slot count honours BEHAVIOUR_POOL_SIZE through envPoolSize, the same
  // source as the mint and WIF repo lists, so the allocator never claims a
- // test-repo-NN name that has no mint/WIF configuration. logf receives
- // the warning for an unparsable override and may be nil.
-@@ -136,7 +136,9 @@ func PoolLayoutForEnvironment(environment string, logf func(string, ...any)) Poo
+@@ -137,7 +139,7 @@ func PoolLayoutForEnvironment(environment string, logf func(string, ...any)) Poo
  		logf = func(string, ...any) {}
  	}
  	slotsPerOrg := envPoolSize(logf)
--	if environment == "stage" {
-+	// An external mint serves one pool org, laid out like STAGE: the
-+	// unsuffixed halfsend org on whatever forge GITHUB_API_URL names.
-+	if environment == "stage" || environment == "external" {
+-	if environment == "stage" || environment == "github-emulator" {
++	if environment == "stage" || environment == "github-emulator" || environment == "external" {
  		return StagePoolLayout(slotsPerOrg)
  	}
  	return DevPoolLayout(slotsPerOrg)
 diff --git a/pkg/behaviourtest/select.go b/pkg/behaviourtest/select.go
-index e648afb97..c0ad6e6be 100644
+index eb5b780b8..27d5dde52 100644
 --- a/pkg/behaviourtest/select.go
 +++ b/pkg/behaviourtest/select.go
-@@ -18,11 +18,16 @@ import (
- 
- // installFactoryFor selects the install driver based on ENVIRONMENT:
+@@ -24,6 +24,8 @@ import (
+ //	dev (or empty)  → CF preview mint (ephemeral per run)
+ //	stage           → durable CF mint at stage-mint.fullsend.sh
+ //	github-emulator → GitHub emulator at BEHAVIOUR_GITHUB_URL, mint at FULLSEND_MINT_URL
++//	external        → a mint already running at FULLSEND_MINT_URL, on the forge
++//	                  at GITHUB_API_URL (nothing is deployed or created)
+ //	forgejo-dev     → managed local Forgejo + Runner stack (repo allocation not implemented)
  //
--//	dev   → CF preview mint (ephemeral per run)
--//	stage → durable CF mint at stage-mint.fullsend.sh
-+//	dev      → CF preview mint (ephemeral per run)
-+//	stage    → durable CF mint at stage-mint.fullsend.sh
-+//	external → a mint already running at FULLSEND_MINT_URL, on the forge
-+//	           at GITHUB_API_URL (nothing is deployed)
- func installFactoryFor(environment string) install.Factory {
--	if environment == "stage" {
-+	switch environment {
-+	case "stage":
- 		return install.NewRepoPoolCFMintStage
+ // Any other environment is an error, so an unrecognised value never
+@@ -36,6 +38,8 @@ func installFactoryFor(environment string) (install.Factory, error) {
+ 		return install.NewRepoPoolCFMintStage, nil
+ 	case "github-emulator":
+ 		return install.NewRepoPoolGitHubEmulator, nil
 +	case "external":
-+		return install.NewRepoPoolExternalMint
- 	}
- 	return install.NewRepoPoolCFMintPreviews
- }
++		return install.NewRepoPoolExternalMint, nil
+ 	case env.EnvironmentForgejoDev:
+ 		return install.NewForgejoDev, nil
+ 	default:
 diff --git a/pkg/behaviourtest/select_test.go b/pkg/behaviourtest/select_test.go
-index aab6fcf8e..2d912e46e 100644
+index 0ca40581d..2af6bcde3 100644
 --- a/pkg/behaviourtest/select_test.go
 +++ b/pkg/behaviourtest/select_test.go
-@@ -143,3 +143,12 @@ func TestResolveConcurrency(t *testing.T) {
+@@ -207,3 +207,14 @@ func TestResolveConcurrency(t *testing.T) {
  		})
  	}
  }
@@ -212,8 +212,10 @@ index aab6fcf8e..2d912e46e 100644
 +func TestInstallFactoryFor_External(t *testing.T) {
 +	t.Parallel()
 +
++	factory, err := installFactoryFor("external")
++	require.NoError(t, err)
 +	assert.Equal(t,
 +		reflect.ValueOf(install.NewRepoPoolExternalMint).Pointer(),
-+		reflect.ValueOf(installFactoryFor("external")).Pointer(),
++		reflect.ValueOf(factory).Pointer(),
 +	)
 +}

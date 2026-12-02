@@ -27,10 +27,16 @@ OPENSHELL_ROOT="${PROJECT_ROOT}/checkouts/openshell"
 # closes the same hole. 0009 (load the harness environment for behaviour
 # ops) was dropped on 2026-11-07: upstream merged the same fix as
 # fullsend#9055 (#9046, commit 877c381b5, DummyRuntime.harnessEnvCommand).
-# 0016 is a local substitution, not upstream-bound; see its header. 0017-0020
-# are test-only (deploy/fullsend/behaviour/run.sh applies them); 0021 and
-# 0022, found by the behaviour tests, are build patches like the rest of this
-# list; 0022 is a local workaround whose problem goes upstream as an issue.
+# The CC-136 rebase onto fullsend main (2026-12-01, ce4e8f4a1) dropped the
+# patches upstream merged: 0007 (#9052), 0008 (#8955), 0011 (#9050), 0013
+# (#9053), 0014 (#9051), 0021 (7914db9b5, OIDC host) and the run.go half of
+# 0005 (#9056). 0016 was dropped because upstream now binds the configured
+# GitHub server into every GH_TOKEN profile and exports GH_HOST and
+# GH_ENTERPRISE_TOKEN in the sandbox (bindGitHubForgeHost,
+# githubForgeSandboxEnvLines). 0018 and 0020 are test-only
+# (deploy/fullsend/behaviour/run.sh applies them; 0017 and 0019 are
+# upstream). 0022 is a local workaround whose problem goes upstream as an
+# issue. See .ledger/tasks/current/cc136-fullsend-patch-rebase.md.
 # These patch Go source before the binary is compiled. Patches that change
 # files a workflow reads at run time belong to MIRROR_PATCHES in
 # deploy/fullsend/seed/seed-upstream-fullsend.py instead; a patch in the wrong
@@ -38,15 +44,8 @@ OPENSHELL_ROOT="${PROJECT_ROOT}/checkouts/openshell"
 FULLSEND_PATCHES=(
   "${PROJECT_ROOT}/deploy/fullsend/patches/0005-resolve-agents-repo-against-configured-host.patch"
   "${PROJECT_ROOT}/deploy/fullsend/patches/0006-allow-a-privately-reachable-forge.patch"
-  "${PROJECT_ROOT}/deploy/fullsend/patches/0007-parse-enterprise-raw-content-urls.patch"
-  "${PROJECT_ROOT}/deploy/fullsend/patches/0008-scope-the-minted-token-on-enterprise-forges.patch"
-  "${PROJECT_ROOT}/deploy/fullsend/patches/0011-address-the-configured-forge-in-the-github-commands.patch"
   "${PROJECT_ROOT}/deploy/fullsend/patches/0012-let-an-installation-name-its-runner.patch"
-  "${PROJECT_ROOT}/deploy/fullsend/patches/0013-allow-the-configured-forge-in-the-default-remote-resources.patch"
-  "${PROJECT_ROOT}/deploy/fullsend/patches/0014-address-the-configured-forge-in-the-remaining-clients.patch"
   "${PROJECT_ROOT}/deploy/fullsend/patches/0015-resolve-the-agents-repo-in-dispatch-lint-and-offline-cache.patch"
-  "${PROJECT_ROOT}/deploy/fullsend/patches/0016-local-allow-the-emulator-in-the-embedded-github-ro-profile.patch"
-  "${PROJECT_ROOT}/deploy/fullsend/patches/0021-accept-the-configured-forge-as-the-actions-oidc-token-service.patch"
   "${PROJECT_ROOT}/deploy/fullsend/patches/0022-chown-the-readonly-repo-git-dir-only-as-root.patch"
 )
 RUNNER_CONTEXT="${PROJECT_ROOT}/deploy/fullsend-runner-dev"

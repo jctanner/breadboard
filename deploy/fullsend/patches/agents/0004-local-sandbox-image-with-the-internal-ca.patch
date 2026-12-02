@@ -40,14 +40,14 @@ Breadboard note: applied to the agents mirror by
 deploy/fullsend/seed/seed-upstream-agents.py.
 
 diff --git a/harness/code.yaml b/harness/code.yaml
-index abfd7193..b82b979c 100644
+index 4111aae9..8a3f0296 100644
 --- a/harness/code.yaml
 +++ b/harness/code.yaml
 @@ -18,7 +18,11 @@ model: opus
  # effort is unset (internal/runtime/pi_run.go piDefaultThinking). Revisit
  # when the model: above moves to a generation with a different default.
  effort: high
--image: ghcr.io/fullsend-ai/fullsend-code@sha256:8c5953b8bf88d681a66e2435cde5397bcac704f06fca5dc782f2206bcce91718
+-image: ghcr.io/fullsend-ai/fullsend-code@sha256:0548bcd89b448bfa00ccaba9e63700791b22d2e57b9f86da9bb310ee9e8087ef
 +# Breadboard-local: the same locally built image the review harness uses -
 +# they pin the same fullsend-code digest, so one build serves both. The
 +# build reads that digest from review.yaml's upstream line rather than
@@ -57,14 +57,14 @@ index abfd7193..b82b979c 100644
  providers:
    - vertex-ai
 diff --git a/harness/fix.yaml b/harness/fix.yaml
-index 9d5e306d..7a0bb2f5 100644
+index a0abba37..f642cf8f 100644
 --- a/harness/fix.yaml
 +++ b/harness/fix.yaml
 @@ -18,7 +18,13 @@ model: opus
  # effort is unset (internal/runtime/pi_run.go piDefaultThinking). Revisit
  # when the model: above moves to a generation with a different default.
  effort: high
--image: ghcr.io/fullsend-ai/fullsend-code@sha256:8c5953b8bf88d681a66e2435cde5397bcac704f06fca5dc782f2206bcce91718
+-image: ghcr.io/fullsend-ai/fullsend-code@sha256:0548bcd89b448bfa00ccaba9e63700791b22d2e57b9f86da9bb310ee9e8087ef
 +# Breadboard-local: the image above, plus this cluster's internal CA. The
 +# sandbox supervisor reads its upstream TLS roots from the system bundle
 +# once at startup, and the conformance forge is served by a CA that exists
@@ -76,14 +76,14 @@ index 9d5e306d..7a0bb2f5 100644
  providers:
    - vertex-ai
 diff --git a/harness/prioritize.yaml b/harness/prioritize.yaml
-index 1aea9ced..8cc66226 100644
+index 518086f4..7801e64f 100644
 --- a/harness/prioritize.yaml
 +++ b/harness/prioritize.yaml
 @@ -9,7 +9,13 @@ model: opus
  # effort is unset (internal/runtime/pi_run.go piDefaultThinking). Revisit
  # when the model: above moves to a generation with a different default.
  effort: high
--image: ghcr.io/fullsend-ai/fullsend-sandbox@sha256:8e17e6120e17debdcabff5eb331a7cb7757b09ec3d586010c9d7956fd1fc5633
+-image: ghcr.io/fullsend-ai/fullsend-sandbox@sha256:bbad1fb38a2345a232bf49b6edb24ac63c4210780ea63ea89f820ba328e0dea4
 +# Breadboard-local: the image above, plus this cluster's internal CA. The
 +# sandbox supervisor reads its upstream TLS roots from the system bundle
 +# once at startup, and the conformance forge is served by a CA that exists
@@ -95,14 +95,14 @@ index 1aea9ced..8cc66226 100644
  providers:
    - vertex-ai
 diff --git a/harness/retro.yaml b/harness/retro.yaml
-index 8ae2a8ed..e0621dea 100644
+index 9382d695..71251ba6 100644
 --- a/harness/retro.yaml
 +++ b/harness/retro.yaml
 @@ -9,7 +9,13 @@ model: opus
  # effort is unset (internal/runtime/pi_run.go piDefaultThinking). Revisit
  # when the model: above moves to a generation with a different default.
  effort: high
--image: ghcr.io/fullsend-ai/fullsend-sandbox@sha256:8e17e6120e17debdcabff5eb331a7cb7757b09ec3d586010c9d7956fd1fc5633
+-image: ghcr.io/fullsend-ai/fullsend-sandbox@sha256:bbad1fb38a2345a232bf49b6edb24ac63c4210780ea63ea89f820ba328e0dea4
 +# Breadboard-local: the image above, plus this cluster's internal CA. The
 +# sandbox supervisor reads its upstream TLS roots from the system bundle
 +# once at startup, and the conformance forge is served by a CA that exists
@@ -114,14 +114,14 @@ index 8ae2a8ed..e0621dea 100644
  providers:
    - vertex-ai
 diff --git a/harness/review.yaml b/harness/review.yaml
-index 7bc8ebe7..050accfe 100644
+index 07caff66..969d5ff9 100644
 --- a/harness/review.yaml
 +++ b/harness/review.yaml
 @@ -9,7 +9,13 @@ model: opus
  # effort is unset (internal/runtime/pi_run.go piDefaultThinking). Revisit
  # when the model: above moves to a generation with a different default.
  effort: high
--image: ghcr.io/fullsend-ai/fullsend-code@sha256:8c5953b8bf88d681a66e2435cde5397bcac704f06fca5dc782f2206bcce91718
+-image: ghcr.io/fullsend-ai/fullsend-code@sha256:0548bcd89b448bfa00ccaba9e63700791b22d2e57b9f86da9bb310ee9e8087ef
 +# Breadboard-local: the image above, plus this cluster's internal CA, for
 +# the same reason as the triage harness. Review and code pin the same
 +# fullsend-code digest, so one local build serves both. Built by
@@ -133,14 +133,14 @@ index 7bc8ebe7..050accfe 100644
  readonly_repo: true
  providers:
 diff --git a/harness/scribe.yaml b/harness/scribe.yaml
-index 70dcad51..8d4cd78f 100644
+index 44a30493..81983db0 100644
 --- a/harness/scribe.yaml
 +++ b/harness/scribe.yaml
 @@ -9,7 +9,13 @@ model: opus
  # effort is unset (internal/runtime/pi_run.go piDefaultThinking). Revisit
  # when the model: above moves to a generation with a different default.
  effort: high
--image: ghcr.io/fullsend-ai/fullsend-sandbox@sha256:8e17e6120e17debdcabff5eb331a7cb7757b09ec3d586010c9d7956fd1fc5633
+-image: ghcr.io/fullsend-ai/fullsend-sandbox@sha256:bbad1fb38a2345a232bf49b6edb24ac63c4210780ea63ea89f820ba328e0dea4
 +# Breadboard-local: the image above, plus this cluster's internal CA. The
 +# sandbox supervisor reads its upstream TLS roots from the system bundle
 +# once at startup, and the conformance forge is served by a CA that exists
@@ -152,14 +152,14 @@ index 70dcad51..8d4cd78f 100644
  providers:
    - vertex-ai
 diff --git a/harness/triage.yaml b/harness/triage.yaml
-index acc83537..4e2e2c74 100644
+index 4f8a3bca..b54c86fb 100644
 --- a/harness/triage.yaml
 +++ b/harness/triage.yaml
 @@ -9,7 +9,13 @@ model: opus
  # effort is unset (internal/runtime/pi_run.go piDefaultThinking). Revisit
  # when the model: above moves to a generation with a different default.
  effort: high
--image: ghcr.io/fullsend-ai/fullsend-sandbox@sha256:8e17e6120e17debdcabff5eb331a7cb7757b09ec3d586010c9d7956fd1fc5633
+-image: ghcr.io/fullsend-ai/fullsend-sandbox@sha256:bbad1fb38a2345a232bf49b6edb24ac63c4210780ea63ea89f820ba328e0dea4
 +# Breadboard-local: the image above, plus this cluster's internal CA. The
 +# sandbox supervisor reads its upstream TLS roots from the system bundle
 +# once at startup, and the conformance forge is served by a CA that exists

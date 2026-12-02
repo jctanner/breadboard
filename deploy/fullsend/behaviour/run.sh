@@ -5,10 +5,10 @@
 # The suite runs from a scratch git worktree of the Fullsend checkout, carrying
 # the same patches the stack is built from, plus the test-only patches:
 #
-#   1. the build list in deploy/scripts/05i-build-fullsend.sh (0005-0016);
+#   1. the build list in deploy/scripts/05i-build-fullsend.sh;
 #   2. the mirror list in deploy/fullsend/seed/seed-upstream-fullsend.py
-#      (0003, 0004), which the emulator's fullsend-ai/fullsend mirror carries;
-#   3. BT_PATCHES below (0017-0020), which only the harness uses.
+#      (0003), which the emulator's fullsend-ai/fullsend mirror carries;
+#   3. BT_PATCHES below (0018, 0020), which only the harness uses.
 #
 # The result is committed in the worktree. Two things depend on that: the
 # vendored install copies the tree under test into each slot, and the
@@ -48,9 +48,7 @@ if ! flock -n 9; then
 fi
 PATCH_DIR="${PROJECT_ROOT}/deploy/fullsend/patches"
 BT_PATCHES=(
-  "${PATCH_DIR}/0017-address-the-configured-forge-in-the-behaviour-harness.patch"
   "${PATCH_DIR}/0018-local-run-the-behaviour-suite-against-an-external-mint.patch"
-  "${PATCH_DIR}/0019-local-select-behaviour-features-from-the-environment.patch"
   "${PATCH_DIR}/0020-build-raw-urls-for-the-configured-forge-in-the-behaviour-harness.patch"
 )
 

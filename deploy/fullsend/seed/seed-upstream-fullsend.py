@@ -61,7 +61,8 @@ MIRRORED_PATHS = (
 PATCH_DIR = ROOT / "deploy" / "fullsend" / "patches"
 MIRROR_PATCHES = (
     "0003-honor-github-api-and-server-url.patch",
-    "0004-skip-local-sandbox-host-setup.patch",
+    # 0004 (skip local sandbox host setup) was dropped in the CC-136 rebase:
+    # upstream merged it as fullsend#9049 (OPENSHELL_GATEWAY_ENDPOINT).
 )
 
 

@@ -51,18 +51,18 @@ Authoritative, version-matched operational guide for Breadboard on the operator-
 
 Breadboard maintains three distinct, non-overlapping patch layers to bridge upstream Fullsend with the local emulator and OpenShell environment:
 
-1. **Go Build-Time Layer (`deploy/scripts/05i-build-fullsend.sh` & embedded profile `0016`)**:
+1. **Go Build-Time Layer (`deploy/scripts/05i-build-fullsend.sh`)**:
    - Patches Go source code in `checkouts/fullsend-ai/fullsend` before compiling the `fullsend` binary.
-   - Includes private forge resolution (`0005`, `0006`, `0007`), token scoping on private enterprise forges (`0008`), harness environment propagation (`0009`), custom runner name addressing (`0011`, `0012`, `0013`, `0014`, `0015`), and embedded GitHub read-only profile `0016` to allow emulator endpoints without external network egress.
+   - Includes the configured forge in the default fetch allowlist (`0005`), private forge reachability (`0006`), runner naming (`0012`), configured-host agents prefix offline and in lint (`0015`), and the readonly-repo chown workaround (`0022`). Upstream now covers the rest, including binding the configured GitHub server into sandbox profiles (see `.ledger/tasks/current/cc136-fullsend-patch-rebase.md`).
    - Publishes the compiled binary to `deploy/fullsend/vendor/fullsend` for release asset seeding.
 
 2. **Workflow Mirror Layer (`deploy/fullsend/seed/seed-upstream-fullsend.py`)**:
    - Mirrors the reusable Actions workflows, composite actions, and scripts from `fullsend-ai/fullsend` into the emulator repository.
-   - Applies `MIRROR_PATCHES` (such as `0003-honor-github-api-and-server-url.patch` and `0004-skip-local-sandbox-host-setup.patch`) to files read by workflow dispatch at run time. Patches here never touch Go source.
+   - Applies `MIRROR_PATCHES` (`0003-honor-github-api-and-server-url.patch`) to files read by workflow dispatch at run time. Patches here never touch Go source.
 
 3. **Agent Harness Mirror Layer (`deploy/fullsend/seed/seed-upstream-agents.py`)**:
    - Mirrors the full `fullsend-ai/agents` repository into the emulator.
-   - Applies harness `MIRROR_PATCHES` (`0001` through `0005` under `deploy/fullsend/patches/agents/`), which configure GitHub host addresses, pass forge tokens into sandboxes, and select CA-bearing sandbox images. Patches here affect only what agent harnesses read at runtime.
+   - Applies harness `MIRROR_PATCHES` (`0004` under `deploy/fullsend/patches/agents/`), which selects CA-bearing sandbox images. Patches here affect only what agent harnesses read at runtime.
 
 ## 3. Physical Host Hardware & Thermal Rules
 

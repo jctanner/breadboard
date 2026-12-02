@@ -280,8 +280,15 @@ sudo rm <that file> && sudo update-ca-trust
    and the job template), `gcp-credentials-google-adc`,
    `fullsend-strategy-jira`. `observatory-secrets` was recreated with manifest
    defaults; re-enter `OBSERVATORY_API_KEY`/chat model if it had real values.
-4. **Fullsend runtime conformance** on the new stack (`make host-conformance-*`
-   / behaviour suite), especially for the dropped sandbox patches.
+4. **Fullsend runtime conformance — passed 2026-12-02.**
+   `24-run-conformance-triage.sh` (dummy runtime, no model): run 1 on
+   `fullsend-dev/triage-target` concluded success on `fullsend-agent-runner`;
+   the triage label/comment was written by `fullsend-triage[bot]` with a mint
+   token scoped to the repository; all 10 sandbox assertions in
+   `behaviour-results.json` passed, including the forge binding that replaced
+   the dropped sandbox patches. Evidence: `var/conformance/run-1`, log
+   `logs/cc136-conformance-20261202.log`. A model-backed (relay) triage run is
+   not yet done.
 5. **Corsair recipe demo** (`var/demos/fullsend-claude-workflow`): files kept
    and now domain-aware, but its GitLab project/branch/CI variables, results
    repo, Jira fixtures and relay credential were wiped. It needs re-seeding

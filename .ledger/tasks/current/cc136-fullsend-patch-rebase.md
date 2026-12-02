@@ -103,7 +103,8 @@ changed. Verification:
   only a Fullsend conformance or behaviour run on the redeployed stack proves
   it. The binding requires `GITHUB_SERVER_URL` to be an https origin. If the
   run fails, the old series is on `breadboard/patches-v054-pre-cc136` and in
-  git history.
+  git history. **Proven 2026-12-02:** conformance run 1 on corsair passed,
+  with all 10 sandbox assertions green (`var/conformance/run-1`).
 - The 1,371-commit jump brings new upstream behaviour (Forgejo,
   configured-host clients, OIDC host strictness, new sandbox images). Expect
   the 05i image build and seeders to surface drift that unit tests cannot.

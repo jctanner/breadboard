@@ -333,3 +333,51 @@ sudo rm <that file> && sudo update-ca-trust
    2026.12.01); runtime old-URL references listed in §2.
 8. Delete `backups/2026-12-01_231054/` (partial) and, once testbox.local is
    accepted, decide retention for `/data/backups/cc136-20261201/`.
+
+## 9. All agentic traffic through Model Relay — phase 1 (2026-12-02)
+
+jtanner: "i want all agentic traffic in breadboard to pass through model-relay".
+Plan: phase 1 default paths, phase 2 Markov `agent_job` workflows and the
+arch-context benchmark, phase 3 manual paths (migrate or delete, per
+jtanner), phase 4 retire `gcp-credentials`.
+
+Phase 1, done and verified on corsair:
+
+- **Relay clients** — `deploy/scripts/relay-clients.py` (`seed`/`assign`/`status`,
+  run by `deploy-all.sh` after the relay; `make host-relay-clients`,
+  `host-relay-assign UPSTREAM=…`, `host-relay-status`) replaces
+  `observatory-relay-key.py`. Projects `breadboard` and `observatory` are
+  created with explicit routing and no upstream; keys/Secrets
+  (`gcp-credentials-relay`, `fullsend-model-relay-key`, `observatory-relay`)
+  are issued at once. Verified on throwaway projects: refused ("No upstream
+  route") before assign, same key answers after assign; idempotent re-run.
+  Relay already supported this (explicit routing keeps the key epoch).
+- **OpenShell dashboard jobs** — relay env, relay credential + workload key
+  copied into the sandbox (key path rewritten), policy drops Google egress
+  and allows relay 8082; dashboard mounts `gcp-credentials-relay`. Three
+  pre-existing breakages found under it: `googleapis-common-protos` missing
+  (added), OpenShell 0.1.4 enum values for enforcement/access (fixed), and
+  the 0.1.4 gateway refusing `driver_config` ("a gateway administrator must
+  enable allow_driver_config") — **open, jtanner's decision** (security
+  setting on the gateway Fullsend shares). No OpenShell job ran end to end.
+- **Onboarding** — `fullsend github setup --inference-gateway-url
+  https://relay-api.<domain> --inference-gateway-auth api-key`, then the relay
+  key as `FULLSEND_INFERENCE_GATEWAY_API_KEY` (sealed, via API; `pynacl`
+  added) and `FULLSEND_MODEL=gateway/claude-opus-5-5`; refuses to onboard
+  without the relay. Two pre-existing breakages fixed: `/user` preflight
+  (installation tokens get 403 on the updated emulator; now checks the repo)
+  and `--skip-app-setup` (removed upstream in a502c0ae4). Verified:
+  onboarded `fullsend-dev/relay-onboard-check`, merged PR #1, real triage run
+  18 on Opus 5.5 through the relay ($0.62).
+- **Actions runner** — no Vertex env, no `gcp-credentials` mount. Default
+  dummy conformance still passes 10/10 (run 23).
+- **OpenCode** — `scripts/lib/opencode_relay.sh` sets the
+  `google-vertex-anthropic` provider `baseURL` to the relay; relay commit
+  b0f0f68 (branch `fix/vertex-default-version-alias`, local) accepts
+  `<model>@default`. Verified with a debug pod from the job spec (Sonnet 4.6
+  answered via the relay). The OpenCode CLI wrapper's *skill* invocation
+  still makes no main model call (only title-generation calls) — a separate,
+  pre-existing harness issue, not routing. Its wrappers have no raw-prompt
+  mode.
+- Test fixtures added to the GitHub emulator: `fullsend-dev/relay-smoke-skills`
+  (one `pong` skill) and `fullsend-dev/relay-onboard-check`.

@@ -77,26 +77,11 @@ spec:
             # refuses a non-HTTPS mint URL at install (conformance plan F2).
             - name: FULLSEND_MINT_URL
               value: https://fullsend-mint-dev.ai-pipeline.svc.cluster.local:8080
-            - name: CLAUDE_CODE_USE_VERTEX
-              valueFrom:
-                secretKeyRef:
-                  name: pipeline-secrets
-                  key: CLAUDE_CODE_USE_VERTEX
-                  optional: true
-            - name: CLOUD_ML_REGION
-              valueFrom:
-                secretKeyRef:
-                  name: pipeline-secrets
-                  key: CLOUD_ML_REGION
-                  optional: true
-            - name: ANTHROPIC_VERTEX_PROJECT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: pipeline-secrets
-                  key: ANTHROPIC_VERTEX_PROJECT_ID
-                  optional: true
-            - name: GOOGLE_APPLICATION_CREDENTIALS
-              value: /var/run/secrets/gcp/credentials.json
+            # No Vertex settings or Google credential: every Fullsend agent
+            # run goes through Model Relay (inference.gateway in the
+            # repository's .fullsend/config.yaml, key in its
+            # FULLSEND_INFERENCE_GATEWAY_API_KEY secret). A repository still
+            # on the Vertex route fails closed here.
             - name: OPENSHELL_GATEWAY_ENDPOINT
               value: http://openshell.openshell-system.svc.cluster.local:8080
             - name: OPENSHELL_GATEWAY_NAME
@@ -106,9 +91,6 @@ spec:
               mountPath: /runner-root
             - name: breadboard-ca
               mountPath: /etc/breadboard-ca
-              readOnly: true
-            - name: gcp-credentials
-              mountPath: /var/run/secrets/gcp
               readOnly: true
           resources:
             requests:
@@ -123,7 +105,3 @@ spec:
         - name: breadboard-ca
           configMap:
             name: internal-ca-cert
-        - name: gcp-credentials
-          secret:
-            secretName: gcp-credentials
-            optional: true

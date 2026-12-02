@@ -124,6 +124,9 @@ fi
 export GOOGLE_CLOUD_PROJECT="${ANTHROPIC_VERTEX_PROJECT_ID:-}"
 export GOOGLE_VERTEX_PROJECT="${ANTHROPIC_VERTEX_PROJECT_ID:-}"
 export GOOGLE_VERTEX_LOCATION="${CLOUD_ML_REGION:-global}"
+# Send the provider's requests to Model Relay when the job is relay-routed.
+source "$(cd "$(dirname "$0")" && pwd)/lib/opencode_relay.sh"
+opencode_relay_config
 
 # Resolve skill name from pipeline-skills.yaml
 if [ -z "$SKILL_NAME" ]; then

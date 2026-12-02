@@ -40,45 +40,78 @@ owner, and the relay refuses to start if another process holds the volume.
 
 Run `make host-rebuild-relay` from the Breadboard root for relay changes.
 
+## Breadboard's relay clients
+
+All agentic traffic in Breadboard goes through the relay; no Breadboard
+service, job or onboarded repository holds a Google, Anthropic or OpenAI
+credential. `deploy/scripts/relay-clients.py` owns the relay side of that
+wiring, and `deploy-all.sh` runs it right after deploying the relay:
+
+| Secret | Relay project / client | Used by |
+| --- | --- | --- |
+| `gcp-credentials-relay` | `breadboard` / `breadboard-cluster` (exchange-only workload key) | Dashboard Kubernetes and OpenShell jobs (Claude Code and OpenCode in Vertex mode) |
+| `fullsend-model-relay-key` | `breadboard` / `fullsend-agents` (Messages key) | Fullsend repositories on the `inference.gateway` route; set on each onboarded repository |
+| `observatory-relay` | `observatory` / `observatory` (Messages key) | Observatory chat |
+
+The projects are created with explicit routing and **no upstream account**:
+requests are refused with "No upstream route for this model" (never sent to
+the simulator) until an operator connects an account in the console and runs:
+
+```bash
+make host-relay-assign UPSTREAM=<account-id>   # every Breadboard project
+make host-relay-status                          # projects' upstream, keys
+make host-relay-clients                         # re-seed; ROTATE=1 for new keys
+```
+
+Assigning changes no key or Secret: with explicit routing, changing a
+project's default upstream does not invalidate issued keys. Re-running the
+seed keeps working keys and replaces Messages keys within a week of their
+90-day expiry, so run it periodically.
+
 ## Dashboard jobs
 
-Jobs submitted from `https://dashboard.local/jobs` reach Vertex through the
-relay. Three settings on the dashboard Deployment turn this on; remove them to
-send jobs straight to Google again:
+Three settings on the dashboard Deployment route job pods through the relay:
 
 | Dashboard setting | Effect on each job pod |
 | --- | --- |
 | `PIPELINE_MODEL_RELAY_URL` | Set as `ANTHROPIC_VERTEX_BASE_URL` (ends in `/v1`) |
 | `PIPELINE_MODEL_RELAY_PROJECT` | Replaces `ANTHROPIC_VERTEX_PROJECT_ID` and sets `GOOGLE_CLOUD_PROJECT` |
-| `PIPELINE_GCP_CREDENTIALS_SECRET` | Secret mounted at `/home/pipelineagent/.config/gcloud` instead of `gcp-credentials` |
+| `PIPELINE_GCP_CREDENTIALS_SECRET` | Secret mounted at `/home/pipelineagent/.config/gcloud` (`gcp-credentials-relay`) |
 
-The `gcp-credentials-relay` Secret holds `credentials.json`, an
-`external_account` ADC configuration whose token URL is the relay's port 8082,
-and `workload-key`, an exchange-only key issued to client `breadboard-cluster`
-in the project named by `PIPELINE_MODEL_RELAY_PROJECT` (`breadboard`, whose
-default upstream is the Vertex account `gcp-strat-creator-evals`). The
-credential file's audience must name that same project. The credential file names the key by absolute
-path, so it works only where the Secret is mounted at that path.
+`gcp-credentials-relay` holds `credentials.json`, an `external_account` ADC
+configuration whose token URL is the relay's port 8082, and `workload-key`.
+The credential's audience names the relay project, and it names the key by
+absolute path, so it works only where the Secret is mounted at that path.
 `GOOGLE_CLOUD_PROJECT` is required: without it, Google's auth library resolves
-the project through Cloud Resource Manager, which rejects the relay's token
-before any model call. Other consumers of `gcp-credentials` still use Google
-directly; the original Secret is also kept as `gcp-credentials-google-adc`.
+the project through Cloud Resource Manager, which rejects the relay's token.
+
+- **OpenShell jobs** get the same settings; the dashboard copies the
+  credential and its workload key into the sandbox (rewriting the key path).
+  The sandbox policy allows only in-cluster services, including the relay's
+  8080 and 8082, and no direct Google egress.
+- **OpenCode jobs** (`harness=opencode`): `scripts/lib/opencode_relay.sh`
+  sets the `google-vertex-anthropic` provider's `baseURL` to the relay's
+  Vertex path, so OpenCode authenticates with the same relay credential. The
+  relay accepts OpenCode's `<model>@default` IDs.
 
 Port 8082 is opened by `SHIM_MOCK_ADC_KEY_ID`, which deliberately names no
 registry key, so the keyless metadata token endpoint on that port issues
 nothing; only workload-key exchange works.
 
+## Fullsend
+
+Repositories onboarded from the dashboard get `inference.gateway` (url
+`https://relay-api.<domain>`, `auth: api-key`) in `.fullsend/config.yaml`,
+the relay key as their `FULLSEND_INFERENCE_GATEWAY_API_KEY` secret, and
+`FULLSEND_MODEL=gateway/<model>` (`FULLSEND_ONBOARD_MODEL`). The Actions
+runner has no Vertex settings or Google credential, so a repository still on
+the Vertex route fails rather than calling Google.
+
 ## Observatory
 
 Observatory's chat agent calls the Messages API through the relay: its
 Deployment sets `ANTHROPIC_BASE_URL` to the relay's port 8080 and reads
-`OBSERVATORY_ANTHROPIC_API_KEY` from the `observatory-relay` Secret. It holds
-no Google credential. `make host-observatory-relay-key` (with `ROTATE=1` to
-force a new key) creates relay project `observatory`, routed to the upstream
-account in `OBSERVATORY_RELAY_UPSTREAM` (default `gcp-strat-creator-evals`),
-and keeps a 90-day key in that Secret, replacing it when it stops working or
-nears expiry. Run it after the upstream account exists; until then chat is
-unavailable and the rest of Observatory works.
+`OBSERVATORY_ANTHROPIC_API_KEY` from the `observatory-relay` Secret.
 
 The relay forwards each Messages client's `anthropic-version` header as sent,
 so current SDKs (which send newer versions than `2023-06-01`) work. On Vertex

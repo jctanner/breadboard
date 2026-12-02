@@ -2,6 +2,7 @@
 # Deploy the webhook sink to k3s.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="${PROJECT_ROOT:-/vagrant}"
 NAMESPACE=ai-pipeline
 

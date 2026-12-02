@@ -62,7 +62,7 @@ class TestSkillFrontmatterAndGuide:
         assert "## 1. CLI Subcommands (`scripts/bb`)" in out
         assert "## 2. The 3 Fullsend Patch Layers" in out
         assert "05i-build-fullsend.sh" in out
-        assert "0016" in out
+        assert "0022" in out  # a build patch kept by the CC-136 rebase
         assert "seed-upstream-fullsend.py" in out
         assert "seed-upstream-agents.py" in out
 

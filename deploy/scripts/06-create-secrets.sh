@@ -26,12 +26,15 @@ MARKOVD_JWT_SECRET="${MARKOVD_JWT_SECRET:-$(openssl rand -hex 32)}"
 MARKOVD_CALLBACK_TOKEN="${MARKOVD_CALLBACK_TOKEN:-$(existing_secret_value MARKOVD_CALLBACK_TOKEN)}"
 MARKOVD_CALLBACK_TOKEN="${MARKOVD_CALLBACK_TOKEN:-$(openssl rand -hex 32)}"
 
-# Create the main pipeline secrets
+# Create the main pipeline secrets. In the cluster every model call goes
+# through Model Relay's Vertex interface with the relay project, whatever the
+# host's .env says (a host reaches the relay's Messages API instead), so the
+# model settings here are fixed rather than copied from .env.
 kubectl create secret generic pipeline-secrets \
   -n ai-pipeline \
-  --from-literal=CLAUDE_CODE_USE_VERTEX="${CLAUDE_CODE_USE_VERTEX:-1}" \
-  --from-literal=CLOUD_ML_REGION="${CLOUD_ML_REGION:-global}" \
-  --from-literal=ANTHROPIC_VERTEX_PROJECT_ID="${ANTHROPIC_VERTEX_PROJECT_ID:-}" \
+  --from-literal=CLAUDE_CODE_USE_VERTEX=1 \
+  --from-literal=CLOUD_ML_REGION=global \
+  --from-literal=ANTHROPIC_VERTEX_PROJECT_ID="${PIPELINE_MODEL_RELAY_PROJECT:-breadboard}" \
   --from-literal=JIRA_SERVER="${JIRA_SERVER:-https://issues.redhat.com}" \
   --from-literal=JIRA_USER="${JIRA_USER:-}" \
   --from-literal=JIRA_TOKEN="${JIRA_TOKEN:-}" \

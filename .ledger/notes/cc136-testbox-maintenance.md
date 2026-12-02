@@ -415,3 +415,34 @@ answered on Sonnet 5.5 through the relay. Pre-existing, unrelated:
 `rfe-pipeline-with-gates.yaml` and `batch-rfe-pipeline.yaml` fail current
 `markov validate` (they pass `epic_key`/`epic_title`/`epic_type`/`strat_key`
 to `epic-breakdown`, which does not declare them) before and after this change.
+
+Phase 3 (2026-12-02, jtanner approved the suggestions):
+
+- **Deleted** (direct Vertex, superseded by dashboard jobs and conformance):
+  smoke scripts 19/20/21, `deploy/k8s/25-fullsend-direct-token-smoke.yaml`,
+  `deploy/fullsend/policies/github-emulator-readonly.yaml`,
+  `scripts/run-openshell-vertex-claude.sh`, `deploy/claude-agent/`,
+  `deploy/docs/CLAUDE-AGENTS-ON-K3S.md`, and the vagrant `claude.vertex`
+  wrapper. Docs and the mint script comment updated;
+  `fullsend-mint-dev-credentials` now has no consumer in this repository.
+- **Job template** `30-pipeline-job-template.yaml` → relay env and
+  `gcp-credentials-relay` at `/home/pipelineagent/.config/gcloud` (server
+  dry-run accepted; it runs `bug-fetch`, no model call).
+- **Host `main.py`** applies `PIPELINE_MODEL_RELAY_URL`/`_PROJECT` in the
+  cluster and requires a relay route; `.env.template` now configures the
+  relay Messages API (`ANTHROPIC_BASE_URL=https://relay-api.<domain>`, a relay
+  key, `CLAUDE_CODE_USE_VERTEX=0`, `NODE_EXTRA_CA_CERTS`). **jtanner's own
+  `.env` on corsair still has the Vertex settings and must be updated before
+  host-side `python main.py` phases run again.**
+- `06-create-secrets.sh` no longer copies the host's model settings into
+  `pipeline-secrets`: cluster pods always use the relay's Vertex interface
+  (`CLAUDE_CODE_USE_VERTEX=1`, project `breadboard`). Not re-run yet; the live
+  Secret still holds the old Google project, which every consumer overrides.
+- `tests/test_bb_cli.py` expected dropped patch 0016 (stale since the patch
+  rebase); now checks 0022. Full suite: 281 passed, 6 skipped.
+- **Open:** the GitLab CI demos (`fullsend-agent-led-poc`,
+  `fullsend-entrypoint-poc`, `strat-pipeline-replication`) run a released
+  Fullsend 0.43 harness that mounts a Google credential from CI variables;
+  moving them needs per-demo harness/inference changes and a re-seed to
+  verify. Observatory's host batch scripts (`extract-claims.py`,
+  `verify-claims.py`, in the Observatory repo) also remain direct Vertex.

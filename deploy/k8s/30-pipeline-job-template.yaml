@@ -39,11 +39,16 @@ spec:
             secretKeyRef:
               name: pipeline-secrets
               key: CLOUD_ML_REGION
+        # All model traffic goes through Model Relay (relay project
+        # `breadboard`), as for dashboard jobs: Claude Code's Vertex client
+        # targets the relay and authenticates with the relay's
+        # external_account credential mounted below.
+        - name: ANTHROPIC_VERTEX_BASE_URL
+          value: http://model-relay.ai-pipeline.svc.cluster.local:8080/v1
         - name: ANTHROPIC_VERTEX_PROJECT_ID
-          valueFrom:
-            secretKeyRef:
-              name: pipeline-secrets
-              key: ANTHROPIC_VERTEX_PROJECT_ID
+          value: breadboard
+        - name: GOOGLE_CLOUD_PROJECT
+          value: breadboard
         - name: JIRA_SERVER
           valueFrom:
             secretKeyRef:
@@ -60,7 +65,7 @@ spec:
               name: pipeline-secrets
               key: JIRA_TOKEN
         - name: GOOGLE_APPLICATION_CREDENTIALS
-          value: /secrets/gcp/credentials.json
+          value: /home/pipelineagent/.config/gcloud/credentials.json
 
         volumeMounts:
         - name: data
@@ -75,8 +80,9 @@ spec:
         - name: data
           mountPath: /app/artifacts
           subPath: artifacts
+        # The credential names its workload key by this absolute path.
         - name: gcp-credentials
-          mountPath: /secrets/gcp
+          mountPath: /home/pipelineagent/.config/gcloud
           readOnly: true
 
         resources:
@@ -93,7 +99,6 @@ spec:
           claimName: pipeline-data
       - name: gcp-credentials
         secret:
-          secretName: gcp-credentials
-          optional: true
+          secretName: gcp-credentials-relay
   backoffLimit: 2
   ttlSecondsAfterFinished: 86400  # Clean up after 24 hours

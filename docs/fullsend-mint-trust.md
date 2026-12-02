@@ -52,10 +52,14 @@ job (id-token: write)
    request if any repository in `repos` is not the token's `repository`
    claim. A bare name is resolved against the token's `repository_owner`.
    Before any of that it checks **who is asking**, as Fullsend's
-   `mintcore.AuthorizeToken` does: the assertion's `repository_owner` must
-   be an allowed organisation (`FULLSEND_ALLOWED_ORGS`, per-org treatment),
-   unless the repository itself is enrolled (`FULLSEND_PER_REPO_WIF_REPOS`,
-   per-repo treatment); nothing configured admits nobody. Then it checks
+   `mintcore.AuthorizeToken` does (ADRs 0044, 0078): the assertion's
+   `repository` must be enrolled in `PER_REPO_WIF_REPOS` (`*` is public
+   mode); organisation membership alone admits nobody, and an empty
+   enrolment admits nobody. The enrolment is the ConfigMap
+   `fullsend-mint-enrollment`, re-read on every request: dashboard
+   onboarding enrols each repository it onboards, and
+   `deploy/fullsend/seed/mint-enroll.py` is the operator's
+   `fullsend mint enroll`. Then it checks
    **which workflow is asking**: the
    `job_workflow_ref` claim must name a workflow file in
    `FULLSEND_ALLOWED_WORKFLOW_FILES` hosted by `fullsend-ai/fullsend`
@@ -153,7 +157,7 @@ plan's dated entries.
 | Downscopes permissions to the role's named privilege level; `level` defaults to `read` | The same, for the two levels `read` and `write`; custom roles and level sets are not supported |
 | Per-role permission sets enforced by the App installation | Enforced per token, on every route: the emulator answers for the token's own repositories (Not Found outside them) and permissions ("Resource not accessible by integration"), the git transport included, and refuses to mint a token wider than its installation |
 | Checks `job_workflow_ref` against registered workflow prefixes | The same: upstream host always accepted, configured host repositories, allowed basenames, deny-all when unset |
-| Org and per-repo allowlists (`ALLOWED_ORGS`, `PER_REPO_WIF_REPOS`) | The same rule, as `FULLSEND_ALLOWED_ORGS` and `FULLSEND_PER_REPO_WIF_REPOS`: the seed organisation is allowed per-org, nothing is enrolled per-repo, and a repository elsewhere is refused before its workflow or role is looked at |
+| Per-repo enrolment (`PER_REPO_WIF_REPOS`; per-org `ALLOWED_ORGS` removed, ADR 0044), changed by `fullsend mint enroll` without a redeploy | The same rule: only enrolled repositories mint, from the `fullsend-mint-enrollment` ConfigMap the mint re-reads per request; onboarding enrols, `mint-enroll.py` is the operator tool, and a repository not enrolled is refused before its workflow or role is looked at |
 | `["*"]` means installation-wide in the shapes ADR 0077 allows | Refused as an invalid repository name. Only bare names and `owner/name` are accepted |
 | Audit log of every exchange | The same in substance: one JSON line per outcome to the pod's log, secret-free, with the fields upstream's mint logs |
 

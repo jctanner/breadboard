@@ -90,6 +90,9 @@
         <button class="nav-item" data-view="k8s-jobs" type="button">
           <span class="nav-icon" aria-hidden="true">□</span><span class="nav-label">Kubernetes jobs</span><span class="nav-count" id="k8s-job-count">–</span>
         </button>
+        <button class="nav-item" data-view="mint" type="button">
+          <span class="nav-icon" aria-hidden="true">⚿</span><span class="nav-label">Mint enrolment</span><span class="nav-count" id="mint-count">–</span>
+        </button>
         <button class="nav-item" data-view="events" type="button">
           <span class="nav-icon" aria-hidden="true">≡</span><span class="nav-label">Recent events</span><span class="nav-count" id="event-count">–</span>
         </button>
@@ -112,6 +115,9 @@
       <section class="view" id="view-k8s-jobs">
         <div class="panel"><h3>Fullsend Kubernetes jobs</h3><div id="k8s-jobs"></div></div>
       </section>
+      <section class="view" id="view-mint">
+        <div class="panel"><h3>Repositories enrolled with the mint</h3><div id="mint"></div></div>
+      </section>
       <section class="view" id="view-events">
         <div class="panel"><h3>Recent events</h3><div id="events"></div></div>
       </section>
@@ -125,6 +131,7 @@
       agents: { title:'Running agents', description:'Pods currently representing Fullsend or OpenShell agent activity.' },
       actions: { title:'Actions runs & jobs', description:'GitHub Actions workflow runs and their individual jobs.' },
       'k8s-jobs': { title:'Kubernetes jobs', description:'Kubernetes Jobs observed in the Fullsend namespace.' },
+      mint: { title:'Mint enrolment', description:'Repositories the mint will issue tokens for (Fullsend\'s PER_REPO_WIF_REPOS). Onboarding enrols each repository it onboards.' },
       events: { title:'Recent events', description:'The latest GitHub Actions and Kubernetes events collected by Fullsend.' }
     };
 
@@ -154,7 +161,11 @@
       document.querySelector('#k8s-job-count').textContent = data.jobs.length;
       document.querySelector('#event-count').textContent = data.events.length;
       document.querySelector('#updated').textContent = `Updated ${new Date(data.collected_at).toLocaleTimeString()}`;
-      const errors = [...(data.sources.github.errors||[]), ...(data.sources.kubernetes.errors||[])];
+      const errors = [...(data.sources.github.errors||[]), ...(data.sources.kubernetes.errors||[]), ...((data.sources.mint||{}).errors||[])];
+      const enrolled = (data.mint||{}).enrolled || [];
+      const active = new Set(data.github.repos.map(repo => repo.name.toLowerCase()));
+      document.querySelector('#mint-count').textContent = enrolled.length;
+      document.querySelector('#mint').innerHTML = enrolled.length ? `<table><tr><th>Repository</th><th>Actions activity</th></tr>${enrolled.map(repo => `<tr><td><strong>${esc(repo)}</strong></td><td>${repo === '*' ? 'public mode: every repository' : (active.has(repo.toLowerCase()) ? 'has runs' : '<span class="muted">no runs yet</span>')}</td></tr>`).join('')}</table>` : empty('No repositories are enrolled; the mint refuses every caller.');
       document.querySelector('#errors').innerHTML = errors.length ? `<div class="error">${errors.map(esc).join('<br>')}</div>` : '';
       document.querySelector('#agents').innerHTML = data.agents.length ? `<table><tr><th>Name</th><th>Namespace</th><th>Phase</th><th>Containers</th></tr>${data.agents.map(p => `<tr><td><strong>${esc(p.name)}</strong></td><td>${esc(p.namespace)}</td><td class="status ${cls(p.phase)}">${esc(p.phase)}</td><td>${p.containers.map(c => `${esc(c.name)}: ${esc(c.state)}${c.ready?' ✓':''}`).join('<br>')}</td></tr>`).join('')}</table>` : empty('No Fullsend/OpenShell agent pods are currently visible.');
       document.querySelector('#runs').innerHTML = runs.length ? `<table><tr><th>Run</th><th>Repo / branch</th><th>Status</th><th>Jobs</th></tr>${runs.map(r => `<tr><td><a class="link" href="${esc(r.ui_url)}">${esc(r.name)}</a><br><span class="muted">#${esc(r.id)} · ${esc(r.event)}</span></td><td>${esc(r.repo)}<br>${esc(r.branch)}</td><td class="status ${cls(r.conclusion||r.status)}">${esc(r.status)} / ${esc(r.conclusion||'active')}</td><td>${r.jobs_loaded ? (r.jobs.map(j => `<div><a class="link status ${cls(j.conclusion||j.status)}" href="${esc(j.ui_url)}">${esc(j.name)}</a> — ${esc(j.status)}${j.runner_name?` <span class="muted">(${esc(j.runner_name)})</span>`:''}</div>`).join('')||'–') : '<span class="muted">Jobs omitted for older run</span>'}</td></tr>`).join('')}</table>` : empty('No GitHub Actions runs found.');

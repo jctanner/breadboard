@@ -504,8 +504,7 @@ def onboard_repository(
     token, credential_kind, enrolled = resolve_credential(config, repository)
     enrolment_note = (
         f" Installed the Fullsend Apps on {repository.split('/', 1)[0]} first "
-        f"({', '.join(enrolled)}); add that owner to the mint's FULLSEND_ALLOWED_ORGS "
-        "before running agents there."
+        f"({', '.join(enrolled)})."
         if enrolled else ""
     )
     verify_credential(config, token, repository)
@@ -543,6 +542,7 @@ def onboard_repository(
     if exit_code == 0:
         try:
             configure_gateway_access(repository, config, token)
+            enroll_with_mint(repository)
         except OnboardingError as error:
             return OnboardingResult(
                 repository=repository,
@@ -554,7 +554,7 @@ def onboard_repository(
                 pull_request_browse_url=browse_url(repository, pr_number, config),
                 pull_request_number=pr_number,
                 branch=SCAFFOLD_BRANCH,
-                message=f"The scaffold was created but the relay key was not: {error}",
+                message=f"The scaffold was created but setup did not finish: {error}",
             )
         return OnboardingResult(
             repository=repository,
@@ -568,7 +568,7 @@ def onboard_repository(
             branch=SCAFFOLD_BRANCH,
             message=(
                 f"Onboarded {repository} using a {credential_kind} credential.{enrolment_note} "
-                f"Its agents use Model Relay ({config.model}). "
+                f"Its agents use Model Relay ({config.model}), and it is enrolled with the mint. "
                 "Review and merge the scaffold pull request to activate it."
             ),
         )
@@ -585,6 +585,59 @@ def onboard_repository(
         branch=SCAFFOLD_BRANCH,
         message=f"fullsend github setup exited {exit_code} for {repository}.",
     )
+
+
+MINT_ENROLLMENT_CONFIGMAP = "fullsend-mint-enrollment"
+MINT_ENROLLMENT_KEY = "per-repo-wif-repos"
+
+
+def enrolled_repositories(text: str) -> list[str]:
+    """The mint's enrolled repositories from the ConfigMap value, in order."""
+    entries = [item.strip().lower() for item in text.replace(",", "\n").splitlines()]
+    return list(dict.fromkeys(item for item in entries if item))
+
+
+def enroll_with_mint(repository: str) -> None:
+    """Enrol the repository with the dev mint, as `fullsend mint enroll` does.
+
+    The mint authorizes only enrolled repositories (Fullsend's
+    PER_REPO_WIF_REPOS). Its list is the ConfigMap fullsend-mint-enrollment,
+    which it re-reads on every request; this merges into it and never drops
+    an entry (deploy/fullsend/seed/mint-enroll.py is the operator's tool).
+    """
+    from kubernetes import client, config as k8s_config
+
+    try:
+        k8s_config.load_incluster_config()
+    except Exception:  # noqa: BLE001 - outside a cluster during development
+        k8s_config.load_kube_config()
+    namespace = os.getenv("FULLSEND_ONBOARD_NAMESPACE", "ai-pipeline")
+    core = client.CoreV1Api()
+    target = repository.lower()
+    try:
+        configmap = core.read_namespaced_config_map(MINT_ENROLLMENT_CONFIGMAP, namespace)
+    except client.ApiException as exc:
+        if exc.status != 404:
+            raise OnboardingError(f"could not read the mint enrolment: HTTP {exc.status}") from exc
+        body = client.V1ConfigMap(
+            metadata=client.V1ObjectMeta(name=MINT_ENROLLMENT_CONFIGMAP,
+                                         labels={"app.kubernetes.io/part-of": "fullsend"}),
+            data={MINT_ENROLLMENT_KEY: f"{target}\n"})
+        try:
+            core.create_namespaced_config_map(namespace, body)
+        except client.ApiException as create_exc:
+            raise OnboardingError(f"could not enrol {repository} with the mint: HTTP {create_exc.status}") from create_exc
+        return
+    current = enrolled_repositories((configmap.data or {}).get(MINT_ENROLLMENT_KEY, ""))
+    if target in current:
+        return
+    configmap.data = {**(configmap.data or {}),
+                      MINT_ENROLLMENT_KEY: "".join(f"{repo}\n" for repo in current + [target])}
+    try:
+        core.replace_namespaced_config_map(MINT_ENROLLMENT_CONFIGMAP, namespace, configmap)
+    except client.ApiException as exc:
+        # A concurrent enrolment changed it first (409): the operator can rerun onboarding.
+        raise OnboardingError(f"could not enrol {repository} with the mint: HTTP {exc.status}") from exc
 
 
 def _exec_in_runner_pod(

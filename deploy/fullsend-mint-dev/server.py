@@ -92,27 +92,23 @@ def parse_level(value: object) -> str:
 UPSTREAM_WORKFLOW_HOST = "fullsend-ai/fullsend"
 
 
-def authorize_caller(claims: dict, allowed_orgs: list[str], per_repo_repos: list[str]) -> str:
-    """Whether the calling repository may use this mint at all, and how.
+def authorize_caller(claims: dict, enrolled_repos: list[str]) -> str:
+    """Whether the calling repository may use this mint at all.
 
-    Fullsend's ``mintcore.AuthorizeToken``: ``repository_owner`` must be
-    present; a repository enrolled in PER_REPO_WIF_REPOS (or ``*``) gets
-    per-repo treatment without an org check; otherwise the owner must be in
-    ALLOWED_ORGS, where ``*`` is public mint mode. Returns the mode the
-    caller was admitted under, "per-repo" or "per-org", for the audit line.
-    An empty ALLOWED_ORGS with no per-repo enrolment admits nobody, as
-    upstream's does.
+    Fullsend's ``mintcore.AuthorizeToken`` (ADRs 0044, 0078): ``repository_owner``
+    must be present, and the calling repository must be enrolled in
+    PER_REPO_WIF_REPOS, where ``*`` is public mint mode. Organization
+    membership alone authorizes nobody; upstream removed per-org enrolment.
+    An empty enrolment admits nobody. Returns the mode for the audit line.
     """
     owner = str(claims.get("repository_owner") or "").strip()
     repository = str(claims.get("repository") or "").strip().lower()
     if not owner:
         raise ClaimsRejected("missing repository_owner claim")
-    enrolled = {item.lower() for item in per_repo_repos}
+    enrolled = {item.lower() for item in enrolled_repos}
     if "*" in enrolled or repository in enrolled:
         return "per-repo"
-    if "*" in allowed_orgs or any(entry.lower() == owner.lower() for entry in allowed_orgs):
-        return "per-org"
-    raise ClaimsRejected(f"repository_owner {owner!r} not in allowed orgs")
+    raise ClaimsRejected(f"repository {repository!r} is not enrolled for per-repo mint access")
 
 
 _AUDIT_LOCK = threading.Lock()
@@ -337,13 +333,23 @@ def _config() -> tuple[dict[str, dict[str, str]], str, str, str]:
     return load_role_apps(role_apps_file), issuer, jwks_url, forge_api
 
 
-def _authorization() -> tuple[list[str], list[str]]:
-    """Allowed orgs and per-repo enrolments, Fullsend's ALLOWED_ORGS and
-    PER_REPO_WIF_REPOS under this deployment's prefix."""
-    return (
-        split_csv(os.environ.get("FULLSEND_ALLOWED_ORGS")),
-        split_csv(os.environ.get("FULLSEND_PER_REPO_WIF_REPOS")),
-    )
+def _enrolled_repos() -> list[str]:
+    """The enrolled repositories, Fullsend's PER_REPO_WIF_REPOS.
+
+    Read on every request from FULLSEND_PER_REPO_WIF_REPOS_FILE (a mounted
+    ConfigMap that onboarding updates, the way ``fullsend mint enroll``
+    updates the mint's configuration without redeploying it), else from the
+    FULLSEND_PER_REPO_WIF_REPOS variable. Entries are comma- or
+    newline-separated.
+    """
+    path = os.environ.get("FULLSEND_PER_REPO_WIF_REPOS_FILE", "")
+    if path:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return split_csv(handle.read().replace("\n", ","))
+        except FileNotFoundError:
+            return []
+    return split_csv(os.environ.get("FULLSEND_PER_REPO_WIF_REPOS"))
 
 
 def _provenance() -> tuple[list[str], list[str]]:
@@ -415,8 +421,7 @@ class Handler(BaseHTTPRequestHandler):
                 "credential": "app-installation",
                 "workflow_host_repos": [UPSTREAM_WORKFLOW_HOST, *self.server.host_repos],
                 "allowed_workflow_files": self.server.allowed_files,
-                "allowed_orgs": self.server.allowed_orgs,
-                "per_repo_wif_repos": self.server.per_repo_repos,
+                "per_repo_wif_repos": _enrolled_repos(),
                 "audit": "stdout" + (" + file" if os.environ.get("FULLSEND_MINT_AUDIT_FILE") else ""),
                 "oidc": {"issuer": self.server.issuer, "audience": AUDIENCE},
             })
@@ -442,7 +447,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         identity = _claim_fields(claims)
         try:
-            mode = authorize_caller(claims, self.server.allowed_orgs, self.server.per_repo_repos)
+            mode = authorize_caller(claims, _enrolled_repos())
         except ClaimsRejected as exc:
             audit("refused", stage="authorization", reason=str(exc), **identity)
             self._send(HTTPStatus.FORBIDDEN, {"error": f"caller not authorized: {exc}"})
@@ -543,9 +548,8 @@ def main() -> None:
     server.forge_api = forge_api
     server.role_apps = role_apps
     server.host_repos, server.allowed_files = _provenance()
-    server.allowed_orgs, server.per_repo_repos = _authorization()
     audit("started", issuer=issuer, forge_api=forge_api, roles=sorted(role_apps),
-          allowed_orgs=server.allowed_orgs, per_repo_wif_repos=server.per_repo_repos,
+          per_repo_wif_repos=_enrolled_repos(),
           workflow_host_repos=[UPSTREAM_WORKFLOW_HOST, *server.host_repos], allowed_workflow_files=server.allowed_files)
     server.jwks = _JwksCache(jwks_url)
 

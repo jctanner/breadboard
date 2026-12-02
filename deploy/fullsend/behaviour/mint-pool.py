@@ -8,14 +8,18 @@ Breadboard's mint is deployed from deploy/k8s/24-fullsend-mint-dev.yaml, so
 this script derives the same entries from deploy/fullsend/behaviour/pool.env
 and writes them there:
 
-- FULLSEND_ALLOWED_ORGS gains the pool organisation;
 - FULLSEND_WORKFLOW_HOST_REPOS gains <org>/test-repo-01 ... test-repo-NN.
+
+The pool's repositories must also be enrolled, as Fullsend's harness enrols
+them (PER_REPO_WIF_REPOS). Enrolment lives in a ConfigMap, not the manifest:
+`mint-pool.py slots` prints them for deploy/fullsend/seed/mint-enroll.py.
 
 Entries that are not pool entries are kept, in their order. Pool slots beyond
 the current size are removed.
 
 Usage: mint-pool.py check   exit 1 if the manifest is out of step
        mint-pool.py write   rewrite the manifest in place
+       mint-pool.py slots   print the pool's repositories, one per line
 """
 
 from __future__ import annotations
@@ -61,24 +65,28 @@ def updated(text: str, name: str, desired) -> str:
     return pattern.sub(lambda m: m.group(1) + value, text, count=1)
 
 
-def desired_manifest(text: str) -> str:
+def pool_slots() -> list[str]:
     org, size = read_pool()
-    slot = re.compile(rf"{re.escape(org)}/test-repo-\d+", re.IGNORECASE)
-    slots = [f"{org}/test-repo-{i:02d}" for i in range(1, size + 1)]
+    return [f"{org}/test-repo-{i:02d}" for i in range(1, size + 1)]
 
-    def orgs(current: list[str]) -> list[str]:
-        return current if org.lower() in (c.lower() for c in current) else current + [org]
+
+def desired_manifest(text: str) -> str:
+    org, _ = read_pool()
+    slot = re.compile(rf"{re.escape(org)}/test-repo-\d+", re.IGNORECASE)
+    slots = pool_slots()
 
     def hosts(current: list[str]) -> list[str]:
         return [c for c in current if not slot.fullmatch(c)] + slots
 
-    text = updated(text, "FULLSEND_ALLOWED_ORGS", orgs)
     return updated(text, "FULLSEND_WORKFLOW_HOST_REPOS", hosts)
 
 
 def main() -> None:
-    if len(sys.argv) != 2 or sys.argv[1] not in ("check", "write"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("check", "write", "slots"):
         sys.exit(__doc__)
+    if sys.argv[1] == "slots":
+        print("\n".join(pool_slots()))
+        return
     text = MANIFEST.read_text()
     want = desired_manifest(text)
     if sys.argv[1] == "write":

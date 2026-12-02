@@ -354,14 +354,15 @@ host-rebuild-fullsend-dashboard: ## Rebuild and redeploy Fullsend dashboard on h
 # Fullsend's behaviour-test suite against the emulator and the dev mint
 # (.ledger/plans/fullsend-behaviour-tests-plan.md). bt-seed is idempotent:
 # the pool org, its App installations and the test actors (tokens in the
-# ignored deploy/fullsend/behaviour/.env.actors), then the mint's allowlists from
-# deploy/fullsend/behaviour/pool.env (applying the manifest restarts the mint
+# ignored deploy/fullsend/behaviour/.env.actors), then the mint's enrolment and
+# host allowlist from deploy/fullsend/behaviour/pool.env (applying the manifest restarts the mint
 # only when they changed). bt-run options: FEATURES (godog paths under
 # e2e/behaviour), TAGS, CONCURRENCY, FULLSEND_REF (non-vendored at that ref),
 # TIMEOUT (go test timeout, default 45m).
-bt-seed: ## Seed the Fullsend behaviour-test pool org and mint allowlists
+bt-seed: ## Seed the Fullsend behaviour-test pool org, its mint enrolment and allowlists
 	python3 deploy/fullsend/seed/seed-behaviour-pool.py
 	python3 deploy/fullsend/behaviour/mint-pool.py write
+	python3 deploy/fullsend/seed/mint-enroll.py enroll $$(python3 deploy/fullsend/behaviour/mint-pool.py slots)
 	bash deploy/scripts/apply-domain-manifests.sh deploy/k8s/24-fullsend-mint-dev.yaml
 	kubectl rollout status deployment/fullsend-mint-dev -n ai-pipeline --timeout=120s
 

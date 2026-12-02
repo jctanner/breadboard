@@ -170,6 +170,11 @@ kubectl -n ai-pipeline create secret generic fullsend-mint-role-apps \
   --from-literal=role-apps.json="${ROLE_APPS}" \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 
+echo "==> Enrolling the conformance target with the mint"
+# Merged into the enrolment ConfigMap, never replaced: repositories enrolled
+# by onboarding stay enrolled across redeploys.
+python3 "${PROJECT_ROOT}/deploy/fullsend/seed/mint-enroll.py" enroll fullsend-dev/triage-target
+
 echo "==> Deploying fullsend-mint-dev"
 "${SCRIPT_DIR}/apply-domain-manifests.sh" "${PROJECT_ROOT}/deploy/k8s/24-fullsend-mint-dev.yaml"
 kubectl -n ai-pipeline rollout restart deployment/fullsend-mint-dev

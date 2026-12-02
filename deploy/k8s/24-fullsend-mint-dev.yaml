@@ -54,26 +54,25 @@ spec:
             # one of these files, hosted by fullsend-ai/fullsend (always) or a
             # listed repository. The conformance target hosts the trust-check
             # workflow, which mints on purpose to prove the boundary.
-            # The halfsend entries here and in FULLSEND_ALLOWED_ORGS are the
-            # behaviour-test pool, written by
-            # deploy/fullsend/behaviour/mint-pool.py from pool.env; change
-            # the pool there, not here.
+            # The halfsend entries here are the behaviour-test pool, written
+            # by deploy/fullsend/behaviour/mint-pool.py from pool.env; change
+            # the pool there, not here. `make bt-seed` also enrols the pool's
+            # repositories (mint-pool.py slots | mint-enroll.py enroll).
             - name: FULLSEND_WORKFLOW_HOST_REPOS
               value: fullsend-dev/triage-target,halfsend/test-repo-01,halfsend/test-repo-02,halfsend/test-repo-03,halfsend/test-repo-04
-            # Who may use the mint at all (Fullsend's ALLOWED_ORGS and
-            # PER_REPO_WIF_REPOS): the organisations enrolled with this
-            # stack, per-org, so any repository onboarded into one of them
-            # may mint for itself; nothing is enrolled per-repo. A repository
-            # elsewhere is refused before its workflow or role is looked at.
-            # Onboarding a repository in a new organisation installs the
-            # Fullsend Apps there (the dashboard does that) but cannot edit
-            # this list: add the organisation here and redeploy the mint.
-            # Every outcome is audited to the pod's log as a JSON line with no
+            # Who may use the mint at all: the repositories enrolled in
+            # Fullsend's PER_REPO_WIF_REPOS (ADRs 0044, 0078; "*" is public
+            # mode). Organization membership authorizes nobody, as upstream.
+            # The list is the ConfigMap fullsend-mint-enrollment, kept out of
+            # this manifest so a redeploy never drops an enrolment; the mint
+            # re-reads it on every request. Dashboard onboarding enrols each
+            # repository it onboards; deploy/fullsend/seed/mint-enroll.py is
+            # the operator's `fullsend mint enroll`. A repository not enrolled
+            # is refused before its workflow or role is looked at. Every
+            # outcome is audited to the pod's log as a JSON line with no
             # secret in it.
-            - name: FULLSEND_ALLOWED_ORGS
-              value: fullsend-dev,experiment,halfsend,demos
-            - name: FULLSEND_PER_REPO_WIF_REPOS
-              value: ""
+            - name: FULLSEND_PER_REPO_WIF_REPOS_FILE
+              value: /etc/fullsend-mint/enrollment/per-repo-wif-repos
             - name: FULLSEND_ALLOWED_WORKFLOW_FILES
               value: reusable-dispatch.yml,reusable-triage.yml,reusable-code.yml,reusable-review.yml,reusable-fix.yml,reusable-retro.yml,reusable-prioritize.yml,fullsend-trust-check.yaml
           volumeMounts:
@@ -85,6 +84,9 @@ spec:
               readOnly: true
             - name: role-apps
               mountPath: /etc/fullsend-mint/role-apps
+              readOnly: true
+            - name: enrollment
+              mountPath: /etc/fullsend-mint/enrollment
               readOnly: true
           readinessProbe:
             httpGet:
@@ -111,6 +113,12 @@ spec:
         - name: breadboard-ca
           configMap:
             name: internal-ca-cert
+        # Optional so the mint starts (admitting nobody) before anything is
+        # enrolled.
+        - name: enrollment
+          configMap:
+            name: fullsend-mint-enrollment
+            optional: true
         - name: role-apps
           secret:
             secretName: fullsend-mint-role-apps

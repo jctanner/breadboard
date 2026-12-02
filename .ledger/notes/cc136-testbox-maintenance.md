@@ -566,3 +566,28 @@ Review → fix bot names (2026-12-02, jtanner: "lets do it"):
   `fullsend-dev,experiment,halfsend,demos`; dummy conformance run 142 passed
   10/10. The `demos` org did not exist in the emulator yet; dashboard
   onboarding of a `demos/<repo>` installs the Fullsend Apps on it.
+
+Mint per-repo enrolment, as upstream (2026-12-02, jtanner picked option 1):
+
+- Upstream Fullsend's mint authorizes only repositories enrolled in
+  `PER_REPO_WIF_REPOS` (`*` = public mode); per-org `ALLOWED_ORGS` was removed
+  (ADR 0044; `mintcore.AuthorizeToken`, ADR 0078), and `fullsend mint enroll
+  <owner/repo>` updates the list without redeploying. The dev mint still
+  admitted whole organisations via `FULLSEND_ALLOWED_ORGS`.
+- Now: `deploy/fullsend-mint-dev/server.py` admits enrolled repositories only,
+  read per request from ConfigMap `fullsend-mint-enrollment`
+  (`per-repo-wif-repos`, mounted, optional) — kept out of the manifest so a
+  redeploy never drops an enrolment; `FULLSEND_ALLOWED_ORGS` (incl. the
+  `demos` entry added earlier today) is gone. `deploy/fullsend/seed/mint-enroll.py`
+  (`enroll`/`unenroll`/`list`, refuses a bare org) is the operator's
+  `mint enroll`; `18-deploy-fullsend-mint-dev.sh` enrols the conformance
+  target; `make bt-seed` enrols the pool slots (`mint-pool.py slots`);
+  dashboard onboarding enrols each onboarded repository (existing
+  pipeline-dashboard ConfigMap RBAC). The Fullsend dashboard has a
+  "Mint enrolment" view from the mint's `/v1/status`.
+- Verified on corsair: unenrolling relay-onboard-check took effect in 75 s
+  with no restart and its run was refused at authorization ("not enrolled");
+  re-enrolled (49 s); conformance run 183 passed with the triage token minted
+  `per-repo`; onboarding `fullsend-dev/relay-smoke-skills` enrolled it
+  automatically (mint and Fullsend dashboard list it). That onboarding left
+  scaffold PR #1 open on the test repo.

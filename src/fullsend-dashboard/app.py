@@ -84,6 +84,9 @@ class FullsendCollector:
         self.github_jobs_run_limit = max(
             1, int(os.getenv("FULLSEND_GITHUB_JOBS_RUN_LIMIT", "8"))
         )
+        self.mint_url = os.getenv(
+            "FULLSEND_MINT_URL", "https://fullsend-mint-dev.ai-pipeline.svc.cluster.local:8080"
+        ).rstrip("/")
         self.github_token = os.getenv("GITHUB_TOKEN", "")
         self.verify_tls = os.getenv("NO_SSL_VERIFY", "0") != "1"
         if not self.verify_tls:
@@ -296,8 +299,18 @@ class FullsendCollector:
             errors.append(f"events: {exc}")
         return {"pods": pods, "jobs": jobs, "events": events, "errors": errors}
 
+    def mint_state(self) -> dict[str, Any]:
+        """The mint's enrolled repositories (Fullsend's PER_REPO_WIF_REPOS), from its status."""
+        try:
+            response = requests.get(f"{self.mint_url}/v1/status", timeout=5, verify=self.verify_tls)
+            response.raise_for_status()
+            return {"enrolled": response.json().get("per_repo_wif_repos", []), "errors": []}
+        except (requests.RequestException, ValueError) as exc:
+            return {"enrolled": [], "errors": [f"mint: {exc}"]}
+
     def state(self) -> dict[str, Any]:
         github = self.github_state()
+        mint = self.mint_state()
         kubernetes = self.kubernetes_state()
         events = github["events"] + kubernetes["events"]
         events.sort(key=lambda item: item.get("time") or "", reverse=True)
@@ -312,7 +325,9 @@ class FullsendCollector:
                     "errors": github["errors"],
                 },
                 "kubernetes": {"errors": kubernetes["errors"]},
+                "mint": {"url": self.mint_url, "errors": mint["errors"]},
             },
+            "mint": {"enrolled": mint["enrolled"]},
             "github": {"repos": github["repos"]},
             "agents": kubernetes["pods"],
             "jobs": kubernetes["jobs"],

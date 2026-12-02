@@ -29,6 +29,7 @@ REAL_VERIFY_CREDENTIAL = MODULE.verify_credential
 TOKEN = "ghs_atokenlongenoughtoredact"
 RELAY_KEY = "sk-oai-relaykeylongenoughtoredact"
 GATEWAY_CALLS: list = []
+ENROLLED: list = []
 CREATED = (
     "→ Setting up per-repo fullsend for acme/widget\n"
     "  ✓ Created PR #7: https://github.local/acme/widget/pull/7\n"
@@ -50,6 +51,8 @@ def _credential(monkeypatch):
     GATEWAY_CALLS.clear()
     monkeypatch.setattr(MODULE, "configure_gateway_access",
                         lambda repository, config, token: GATEWAY_CALLS.append((repository, config.model)))
+    ENROLLED.clear()
+    monkeypatch.setattr(MODULE, "enroll_with_mint", ENROLLED.append)
 
 
 def _run(output=CREATED, exit_code=0, capture=None):
@@ -341,7 +344,7 @@ def test_an_owner_without_the_apps_is_enrolled_before_minting(tmp_path, monkeypa
     mint = next((u, b) for u, b in posts if u.endswith("/access_tokens"))
     assert mint[0].endswith("/app/installations/42/access_tokens") and mint[1] == {"repositories": ["experiment/testrepo"]}
     assert "Installed the Fullsend Apps on experiment first (fullsend-triage, breadboard-onboarding)" in result.message
-    assert "FULLSEND_ALLOWED_ORGS" in result.message
+    assert "enrolled with the mint" in result.message
 
 
 def test_onboarded_repositories_use_the_relay_gateway_not_vertex():
@@ -371,7 +374,7 @@ def test_a_failed_relay_key_step_is_reported(monkeypatch):
         raise MODULE.OnboardingError("HTTP 403")
     monkeypatch.setattr(MODULE, "configure_gateway_access", refuse)
     result = MODULE.onboard_repository("acme/widget", runner=_run())
-    assert result.status == "failed" and "relay key was not" in result.message
+    assert result.status == "failed" and "setup did not finish" in result.message
 
 
 def test_the_app_set_is_passed_when_configured(monkeypatch):
@@ -387,3 +390,18 @@ def test_no_app_set_means_the_cli_default(monkeypatch):
     capture = {}
     MODULE.onboard_repository("acme/widget", runner=_run(capture=capture))
     assert "--app-set" not in capture["command"]
+
+
+def test_an_onboarded_repository_is_enrolled_with_the_mint():
+    result = MODULE.onboard_repository("acme/widget", runner=_run())
+    assert result.status == "created" and ENROLLED == ["acme/widget"]
+
+
+def test_a_failed_onboarding_enrols_nothing():
+    MODULE.onboard_repository("acme/widget", runner=_run("boom\n", 2))
+    assert ENROLLED == []
+
+
+def test_the_enrolment_list_is_parsed_like_the_mint_reads_it():
+    assert MODULE.enrolled_repositories("Fullsend-Dev/Triage-Target\n\ndemos/one, demos/one\n") == [
+        "fullsend-dev/triage-target", "demos/one"]

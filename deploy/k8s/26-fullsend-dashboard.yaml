@@ -78,6 +78,9 @@ spec:
               value: "local"
             - name: GITHUB_API_URL
               value: https://github-emulator.ai-pipeline.svc.cluster.local/api/v3
+            # Enrolled repositories are read from the mint's /v1/status.
+            - name: FULLSEND_MINT_URL
+              value: https://fullsend-mint-dev.ai-pipeline.svc.cluster.local:8080
             # No GITHUB_REPOS: the dashboard shows every repository in the
             # emulator that has Actions runs, so onboarded ones appear.
             - name: FULLSEND_GITHUB_RUNS_LIMIT

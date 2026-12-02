@@ -72,3 +72,28 @@ def test_a_pinned_list_is_used_as_given(monkeypatch):
     state = collector.github_state()
     assert [repo["name"] for repo in state["repos"]] == ["fullsend-ai/fullsend"]
     assert "repositories" not in [path for path, _ in collector.calls]
+
+
+def test_mint_enrolment_comes_from_the_mint_status(monkeypatch):
+    collector = FakeForgeCollector()
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"per_repo_wif_repos": ["fullsend-dev/triage-target", "demos/one"]}
+
+    monkeypatch.setattr(MODULE.requests, "get", lambda *a, **k: Response())
+    assert collector.mint_state() == {"enrolled": ["fullsend-dev/triage-target", "demos/one"], "errors": []}
+
+
+def test_an_unreachable_mint_is_reported_not_hidden(monkeypatch):
+    collector = FakeForgeCollector()
+
+    def refuse(*a, **k):
+        raise MODULE.requests.ConnectionError("refused")
+
+    monkeypatch.setattr(MODULE.requests, "get", refuse)
+    state = collector.mint_state()
+    assert state["enrolled"] == [] and state["errors"][0].startswith("mint:")

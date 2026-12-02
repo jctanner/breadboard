@@ -30,7 +30,10 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from emulator import BASE_URL, FULLSEND_SHIM_PATH, ORG, REPO, api_request, ensure_org, ensure_repo  # noqa: E402
+from emulator import (  # noqa: E402
+    APP_SET, BASE_URL, FULLSEND_SHIM_PATH, ORG, REPO, api_request, ensure_org, ensure_repo,
+    ensure_repo_variable,
+)
 
 AGENTS_REPO = "fullsend-ai/agents"
 HARNESS_PATH = ".fullsend/triage.yaml"
@@ -74,6 +77,8 @@ def _mirror_pin() -> tuple[str, str]:
 def main() -> None:
     ensure_org()
     ensure_repo()
+    # So Fullsend trusts this stack's review and coder bots (see emulator.APP_SET).
+    ensure_repo_variable(ORG, REPO, "FULLSEND_APP_SET", APP_SET)
     sha, digest = _mirror_pin()
     harness = (
         "# Conformance target: triage classifies and labels, and never promotes to\n"

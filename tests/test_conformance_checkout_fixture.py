@@ -34,6 +34,7 @@ def test_real_seeder_writes_the_scenarios_witness_and_is_idempotent(monkeypatch)
     writes = []
     monkeypatch.setattr(producer, 'ensure_org', lambda: None)
     monkeypatch.setattr(producer, 'ensure_repo', lambda: None)
+    monkeypatch.setattr(producer, 'ensure_repo_variable', lambda *args: None)
     monkeypatch.setattr(producer, '_mirror_pin', lambda: ('a'*40, 'b'*64))
     prefix = f'/repos/{producer.ORG}/{producer.REPO}/contents/'
     def api(method, path, body=None):

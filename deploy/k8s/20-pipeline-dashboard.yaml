@@ -130,6 +130,10 @@ spec:
               optional: true
         - name: FULLSEND_ONBOARD_MODEL
           value: gateway/claude-opus-5-5
+        # The emulator's Apps are fullsend-<role>; onboarded repositories
+        # record that app set so Fullsend trusts its review and coder bots.
+        - name: FULLSEND_ONBOARD_APP_SET
+          value: fullsend
         # The onboarding App: id, installation id and private key as files in
         # a mounted Secret written by seed-onboarding-app.py. Files rather
         # than environment values so a stack seeded after the pod started

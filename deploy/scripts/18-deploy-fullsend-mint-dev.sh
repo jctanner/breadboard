@@ -68,7 +68,9 @@ ensure_app 1001 "Fullsend Triage" fullsend-triage \
   '{"contents":"read","issues":"write","metadata":"read"}'
 ensure_app 1002 "Fullsend Scribe" fullsend-scribe \
   '{"contents":"read","issues":"write","metadata":"read"}'
-ensure_app 1003 "Fullsend Code" fullsend-code \
+# Fullsend's role is "coder", and it recognises the coder bot as
+# <app set>-coder (check-fix-eligibility.sh), so the slug is fullsend-coder.
+ensure_app 1003 "Fullsend Code" fullsend-coder \
   '{"contents":"write","packages":"read","pull_requests":"write","issues":"write","checks":"read","metadata":"read"}'
 ensure_app 1004 "Fullsend Review" fullsend-review \
   '{"contents":"read","pull_requests":"write","issues":"write","checks":"read","metadata":"read"}'

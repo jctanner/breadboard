@@ -536,3 +536,27 @@ Cleanups (2026-12-02, jtanner: "do #3 and #6"):
 - Backup retention (jtanner): keep indefinitely —
   `/data/backups/cc136-20261201/` (cold copies, 9.9 GB),
   `backups/cc136-20261201/` and `backups/cc136-20261202-relay-pre-version-fix/`.
+
+Review → fix bot names (2026-12-02, jtanner: "lets do it"):
+
+- Problem: Fullsend starts a fix after "changes requested" only when the
+  reviewer is `<org>-review[bot]`, `fullsend-ai-review[bot]` or
+  `<FULLSEND_APP_SET>-review[bot]` (`reusable-dispatch.yml:686-694`), and
+  treats a bot PR as fixable only from `app/<FULLSEND_APP_SET>-coder`
+  (`check-fix-eligibility.sh:71`). The emulator's Apps are `fullsend-<role>`
+  and the app set defaulted to `fullsend-ai`, so neither matched.
+- Fix: app set `fullsend` for this stack — `emulator.APP_SET`, set as repo
+  variable `FULLSEND_APP_SET` by `seed-triage-auto-code-off.py`, and passed
+  by onboarding as `--app-set` (`FULLSEND_ONBOARD_APP_SET` in the dashboard
+  manifest) — and the Code App slug `fullsend-code` → `fullsend-coder`
+  (`18-deploy-fullsend-mint-dev.sh`). The mint maps roles to Apps by ID, so
+  triage is untouched.
+- Corsair: the emulator binds an App's bot by user ID and has no rename API,
+  so the existing `fullsend-code[bot]` (user 4) was renamed to
+  `fullsend-coder[bot]` in its SQLite DB after an online backup
+  (`/data/github_emulator.db.pre-coder-rename-20261202.bak` in the emulator
+  PVC); 18 re-run (slug), `FULLSEND_APP_SET=fullsend` on triage-target and
+  relay-onboard-check, dashboard rebuilt. Verified: apps `fullsend-review` and
+  `fullsend-coder` and their bots exist, `fullsend-code` is gone; conformance
+  run 139 passed 10/10 with triage still `fullsend-triage[bot]`. Not yet
+  exercised: an actual review → changes-requested → fix run.

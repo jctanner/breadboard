@@ -32,6 +32,11 @@ TOKEN = os.environ.get("GITHUB_EMULATOR_TOKEN", "ghp_admin_default_token")
 # through the dashboard - takes the target from the environment.
 ORG = os.environ.get("FULLSEND_SEED_ORG", "fullsend-dev")
 REPO = os.environ.get("FULLSEND_SEED_REPO", "triage-target")
+# The emulator's Fullsend Apps are named fullsend-<role> (18-deploy-fullsend-
+# mint-dev.sh), so its app set is "fullsend". Fullsend derives the bot
+# identities it trusts from FULLSEND_APP_SET (default fullsend-ai): the review
+# bot whose "changes requested" starts a fix, the coder whose PRs are fixable.
+APP_SET = os.environ.get("FULLSEND_APP_SET", "fullsend")
 
 
 def ssl_context() -> ssl.SSLContext:
@@ -105,6 +110,19 @@ def ensure_org() -> None:
             raise RuntimeError(f"Organization conflict was not confirmed: HTTP {found}")
     elif status != 201:
         raise RuntimeError(f"POST organization failed: HTTP {status}: {payload}")
+
+
+def ensure_repo_variable(owner: str, repo: str, name: str, value: str) -> None:
+    """Create or update an Actions repository variable."""
+    path = f"/repos/{owner}/{repo}/actions/variables"
+    status, current = api_request("GET", f"{path}/{name}")
+    if status == 200 and isinstance(current, dict) and current.get("value") == value:
+        return
+    body = {"name": name, "value": value}
+    status, payload = (api_request("PATCH", f"{path}/{name}", body) if status == 200
+                       else api_request("POST", path, body))
+    if status not in (200, 201, 204):
+        raise RuntimeError(f"Setting {name} on {owner}/{repo} failed: HTTP {status}: {payload}")
 
 
 def ensure_repo() -> None:

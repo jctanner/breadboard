@@ -109,6 +109,9 @@ class OnboardingConfig:
         self.gateway_url = os.getenv("FULLSEND_INFERENCE_GATEWAY_URL", "").rstrip("/")
         self.gateway_key = os.getenv("FULLSEND_INFERENCE_GATEWAY_API_KEY", "")
         self.model = os.getenv("FULLSEND_ONBOARD_MODEL", "gateway/claude-opus-5-5")
+        # The forge's Fullsend App set (Apps named <set>-<role>). Fullsend
+        # trusts review and coder bots by that name; unset keeps its default.
+        self.app_set = os.getenv("FULLSEND_ONBOARD_APP_SET", "")
         self.runtime = os.getenv("FULLSEND_ONBOARD_RUNTIME", "claude")
         # Passed through to the CLI so the scaffold targets this stack's
         # runners rather than a GitHub-hosted image name.
@@ -404,6 +407,8 @@ def build_command(repository: str, config: OnboardingConfig) -> list[str]:
         "--inference-gateway-url", config.gateway_url,
         "--inference-gateway-auth", "api-key",
     ]
+    if config.app_set:
+        command += ["--app-set", config.app_set]
     return command
 
 

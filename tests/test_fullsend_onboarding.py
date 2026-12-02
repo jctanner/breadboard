@@ -372,3 +372,18 @@ def test_a_failed_relay_key_step_is_reported(monkeypatch):
     monkeypatch.setattr(MODULE, "configure_gateway_access", refuse)
     result = MODULE.onboard_repository("acme/widget", runner=_run())
     assert result.status == "failed" and "relay key was not" in result.message
+
+
+def test_the_app_set_is_passed_when_configured(monkeypatch):
+    monkeypatch.setenv("FULLSEND_ONBOARD_APP_SET", "fullsend")
+    capture = {}
+    MODULE.onboard_repository("acme/widget", runner=_run(capture=capture))
+    command = capture["command"]
+    assert command[command.index("--app-set") + 1] == "fullsend"
+
+
+def test_no_app_set_means_the_cli_default(monkeypatch):
+    monkeypatch.delenv("FULLSEND_ONBOARD_APP_SET", raising=False)
+    capture = {}
+    MODULE.onboard_repository("acme/widget", runner=_run(capture=capture))
+    assert "--app-set" not in capture["command"]

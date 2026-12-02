@@ -201,7 +201,14 @@ Use `/etc/hosts`, not unicast DNS: `.local` names go to mDNS first on Linux
 (nss-mdns) and macOS, and only the hosts file reliably wins. Remove the old
 `*.local` → corsair entries once nothing needs them.
 
-rhlaptop (reaches corsair only through `tailvm`): no hosts entry needed; use a
+Tailnet machines (verified by jtanner 2026-12-02): use corsair's tailnet
+address instead; the host proxy answers there with the same certificates:
+
+```text
+100.127.174.106 dashboard.testbox.local fullsend.testbox.local github.testbox.local gitlab.testbox.local jira.testbox.local markovd.testbox.local mlflow.testbox.local observatory.testbox.local orgpulse.testbox.local relay.testbox.local relay-api.testbox.local hooksink.testbox.local hooksink-admin.testbox.local dojo.testbox.local
+```
+
+Fallback for a machine that can reach corsair only through `tailvm`: no hosts entry needed; use a
 SOCKS tunnel with remote DNS, so names resolve on corsair (its hosts file maps
 them to 127.0.0.1, where the ingress listens):
 

@@ -8,10 +8,14 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import quote
 
 import httpx
+
+# Breadboard ingress domain (deploy's BREADBOARD_DOMAIN); 'local' keeps *.local.
+DOMAIN = os.environ.get('BREADBOARD_DOMAIN', 'local')
 
 HERE = Path(__file__).resolve().parent
 PROJECT = 'redhat/rhel-ai/agentic-ci/strat-pipeline'
@@ -24,10 +28,18 @@ FILES.update({f'ci-scripts/workflow-{p.name}': p for p in sorted((HERE / 'ci').i
 
 
 def client():
-    return httpx.Client(base_url=os.environ.get('GITLAB_API_URL', 'https://gitlab.local/api/v4'),
+    return httpx.Client(base_url=os.environ.get('GITLAB_API_URL', f'https://gitlab.{DOMAIN}/api/v4'),
                         auth=(os.environ.get('GITLAB_ADMIN_USER', 'admin'),
                               os.environ.get('GITLAB_ADMIN_PASSWORD', 'admin')),
                         verify=os.environ['GITLAB_CA_FILE'], timeout=120)
+
+
+def render(text, domain=DOMAIN):
+    """Point published CI files at this deployment's service names."""
+    if domain == 'local':
+        return text
+    text = re.sub(r'\b(gitlab|orgpulse|jira|relay|relay-api)\.local\b', rf'\1.{domain}', text)
+    return re.sub(r'(?m)^(\s*BREADBOARD_DOMAIN:) local$', rf'\1 {domain}', text)
 
 
 def api(c, method, path, **kw):
@@ -57,11 +69,11 @@ def publish(c, do_publish=False, preflight=False):
         actions = []
         manifest = {}
         for path, local in FILES.items():
-            content = local.read_text()
+            content = render(local.read_text())
             existing = c.get(root + '/repository/files/' + quote(path, safe=''), params={'ref': BRANCH})
             if existing.status_code not in (200, 404):
                 raise RuntimeError('Cannot inspect destination file')
-            manifest[path] = hashlib.sha256(local.read_bytes()).hexdigest()
+            manifest[path] = hashlib.sha256(content.encode()).hexdigest()
             if existing.status_code == 200:
                 import base64
                 if base64.b64decode(existing.json()['content']).decode() == content:

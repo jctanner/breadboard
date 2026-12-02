@@ -305,3 +305,14 @@ def test_archive_cannot_claim_completeness_without_required_job_artifacts(tmp_pa
     assert len(collector.errors) == 1
     assert 'Required native job artifacts' in collector.errors[0]['error']
     assert (tmp_path / 'gitlab/jobs/4062/trace.log').read_bytes() == b'preparation failed\n'
+
+
+def test_publish_renders_ci_for_a_custom_domain():
+    ci = (HERE / 'ci/gitlab-ci.yml').read_text()
+    assert PUBLISH.render(ci, 'local') == ci
+    rendered = yaml.safe_load(PUBLISH.render(ci, 'testbox.local'))
+    assert rendered['variables']['BREADBOARD_DOMAIN'] == 'testbox.local'
+    assert rendered['variables']['ORG_PULSE_URL'] == 'https://orgpulse.testbox.local'
+    assert rendered['variables']['RESULTS_REPO_URL'].startswith('https://gitlab.testbox.local/')
+    assert PUBLISH.render('https://relay-api.local https://relay.local', 'testbox.local') == \
+        'https://relay-api.testbox.local https://relay.testbox.local'

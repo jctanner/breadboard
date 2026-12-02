@@ -23,6 +23,8 @@ stages:
 - trigger
 
 variables:
+  # Breadboard ingress domain; publish.py renders it and the *.local URLs below.
+  BREADBOARD_DOMAIN: local
   STRAT_CREATOR_REPO: https://github.com/jctanner-fullsend-ai/strat-creator.git
   STRAT_CREATOR_BRANCH: feat/s1-workflow-hardening
   STRAT_CREATOR_SHA: 6ed858b2294a29457153a90f187a801022c21e8b

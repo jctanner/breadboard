@@ -15,7 +15,8 @@ import yaml
 
 AGENTS = ('strat-single', 'strat-batch', 'strat-resume')
 DEFAULT_MODEL = 'claude-opus-4-6'
-RELAY = 'https://relay-api.local'
+DOMAIN = os.environ.get('BREADBOARD_DOMAIN', 'local')
+RELAY = f'https://relay-api.{DOMAIN}'
 
 
 def configure(target, image, model, effort, concurrency):
@@ -31,13 +32,13 @@ def configure(target, image, model, effort, concurrency):
     provider_dir.mkdir(exist_ok=True)
     definitions = (
         ('model-relay', 'local-model-relay', 'ANTHROPIC_API_KEY', 'MODEL_RELAY_API_KEY',
-         'relay-api.local', ['**/claude', '**/node', '**/python3*',
+         f'relay-api.{DOMAIN}', ['**/claude', '**/node', '**/python3*',
                              '/usr/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'],
          [{'allow': {'method': 'GET', 'path': '/v1/models'}},
           {'allow': {'method': 'POST', 'path': '/v1/messages'}},
           {'allow': {'method': 'POST', 'path': '/v1/messages/count_tokens'}}]),
         ('local-jira', 'local-strategy-jira', 'JIRA_TOKEN', 'JIRA_TOKEN',
-         'jira.local', ['**/python3*'],
+         f'jira.{DOMAIN}', ['**/python3*'],
          [{'allow': {'method': m, 'path': '/rest/api/**'}}
           for m in ('GET', 'POST', 'PUT')] +
          [{'allow': {'method': 'DELETE', 'path': '/rest/api/3/attachment/*'}}]),

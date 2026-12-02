@@ -6,7 +6,7 @@ case "$MODE" in strat-single|strat-batch|preflight) ;; *) exit 2 ;; esac
 : "${CI_PROJECT_DIR:?}" "${CI_JOB_ID:?}" "${FULLSEND_VERSION:?}" "${FULLSEND_TARBALL_SHA256:?}"
 : "${MODEL_RELAY_API_KEY:?}" "${JIRA_SERVER:?}" "${JIRA_USER:?}" "${JIRA_TOKEN:?}"
 if [[ "$MODE" == strat-single ]]; then : "${RFE_KEY:?}"; fi
-[[ "$JIRA_SERVER" == https://jira.local ]] || { echo 'Expected the local Jira fixture' >&2; exit 2; }
+[[ "$JIRA_SERVER" == "https://jira.${BREADBOARD_DOMAIN:-local}" ]] || { echo 'Expected the local Jira fixture' >&2; exit 2; }
 export CI_SCRIPTS="$CI_PROJECT_DIR/ci-scripts" TARGET="$CI_PROJECT_DIR/target"
 export FULLSEND_CI_ARTIFACTS_DIR="$CI_PROJECT_DIR/fullsend-ci-artifacts"
 export RUN_OUTPUT="$CI_PROJECT_DIR/fullsend-run-output"

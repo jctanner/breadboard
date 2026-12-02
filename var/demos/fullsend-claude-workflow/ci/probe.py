@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import URLError
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 
@@ -18,6 +19,8 @@ def get(url, headers=None):
 
 def main():
     jira, user, model = sys.argv[1:]
+    # The sandbox gets only the Jira URL; the relay shares its domain.
+    domain = urlparse(jira).hostname.removeprefix('jira.')
     # Give the trusted external observer time to attach to this diagnostic.
     time.sleep(2)
     for name in ('ANTHROPIC_API_KEY', 'JIRA_TOKEN'):
@@ -30,7 +33,7 @@ def main():
     version = subprocess.run(['python3', '/sandbox/workspace/check_claude_runtime.py'], check=True,
                              capture_output=True, text=True)
     subprocess.run(['python3', '-c', 'import jsonschema, yaml, certifi, diff_match_patch'], check=True)
-    models = get('https://relay-api.local/v1/models',
+    models = get(f'https://relay-api.{domain}/v1/models',
                  {'x-api-key': os.environ['ANTHROPIC_API_KEY'], 'anthropic-version': '2023-06-01'})
     assert model in [m['id'] for m in models['data']], 'requested model absent from authorized catalog'
     auth = base64.b64encode(f'{user}:{os.environ["JIRA_TOKEN"]}'.encode()).decode()
@@ -38,7 +41,7 @@ def main():
     # Model hosts and the relay admin listener must not be reachable.
     blocked = []
     for url in ('https://api.anthropic.com/v1/models', 'https://aiplatform.googleapis.com/',
-                'https://relay.local/api/private/v1/projects'):
+                f'https://relay.{domain}/api/private/v1/projects'):
         try:
             get(url)
         except URLError as exc:

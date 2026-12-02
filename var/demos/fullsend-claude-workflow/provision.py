@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import httpx
 
-from publish import api, client, PROJECT
+from publish import api, client, DOMAIN, PROJECT
 
 MODEL = 'claude-opus-4-6'
 CLIENT = 'fullsend-claude-workflow'
@@ -25,7 +25,7 @@ def main():
     secret = json.loads(subprocess.check_output([
         'kubectl', '-n', 'ai-pipeline', 'get', 'secret', 'model-relay-admin', '-o', 'json']))
     admin = base64.b64decode(secret['data']['admin-api-key']).decode().strip()
-    with client() as gitlab, httpx.Client(base_url='https://relay.local/api/private/v1',
+    with client() as gitlab, httpx.Client(base_url=f'https://relay.{DOMAIN}/api/private/v1',
             headers={'Authorization': 'Bearer ' + admin}, verify=os.environ['GITLAB_CA_FILE'], timeout=30) as relay:
         pid = api(gitlab, 'GET', '/projects/' + quote(PROJECT, safe=''))['id']
         variable = f'/projects/{pid}/variables/MODEL_RELAY_API_KEY'
@@ -44,14 +44,14 @@ def main():
             key = matches[0]
             if key.get('models') != [MODEL]:
                 api(relay, 'PUT', '/projects/vertex-shim-local/credentials/' + key['key_id'], json=GRANTS)
-            # Some hosts only register relay.local in /etc/hosts. Preserve
+            # Some hosts only register relay.<domain> in /etc/hosts. Preserve
             # inference SNI/hostname verification while reusing that address.
             # Pass the credential on stdin, never in process arguments.
             catalog = json.loads(subprocess.check_output([
                 'curl', '--silent', '--show-error', '--fail', '--max-time', '30',
                 '--cacert', os.environ['GITLAB_CA_FILE'],
-                '--connect-to', 'relay-api.local:443:relay.local:443',
-                '--header', '@-', 'https://relay-api.local/v1/models'],
+                '--connect-to', f'relay-api.{DOMAIN}:443:relay.{DOMAIN}:443',
+                '--header', '@-', f'https://relay-api.{DOMAIN}/v1/models'],
                 input=('x-api-key: ' + item['value'] + '\n').encode()))
             if MODEL not in [m['id'] for m in catalog['data']]:
                 raise RuntimeError('Existing CI credential cannot discover Opus 4.6')

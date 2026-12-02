@@ -74,8 +74,28 @@ _state_lock = threading.Lock()
 _MAX_EVENTS = 5000
 
 
+def _check_openshell(service: dict[str, str]) -> dict[str, str]:
+    """The OpenShell gateway speaks gRPC; ask its Health RPC through the SDK."""
+    if not OPEN_SHELL_AVAILABLE:
+        return {**service, "status": "down", "detail": "OpenShell SDK not available in the dashboard"}
+    from openshell import SandboxClient
+    from openshell._proto import openshell_pb2
+
+    try:
+        with SandboxClient(service["url"], tls=None, timeout=3.0) as client:
+            health = client.health()
+    except Exception as exc:  # grpc.RpcError and connection failures
+        return {**service, "status": "down", "detail": str(exc).splitlines()[0][:200]}
+    state = openshell_pb2.ServiceStatus.Name(health.status).removeprefix("SERVICE_STATUS_").lower()
+    detail = f"{state}, version {health.version}" if health.version else state
+    return {**service, "status": "up" if health.status == openshell_pb2.SERVICE_STATUS_HEALTHY else "down",
+            "detail": detail}
+
+
 def _check_service(service: dict[str, str]) -> dict[str, str]:
     """Return a small live status record without exposing credentials."""
+    if service.get("check") == "openshell":
+        return _check_openshell(service)
     verify_tls = os.getenv("NO_SSL_VERIFY", "0") != "1"
     try:
         response = requests.get(
@@ -131,6 +151,19 @@ def _system_status() -> dict[str, object]:
             "check_url": f"{os.getenv('OBSERVATORY_URL', 'http://observatory.ai-pipeline.svc.cluster.local:8000').rstrip('/')}/healthz",
         },
         {
+            # All model traffic goes through the relay; /health is its own probe.
+            "name": "Model Relay",
+            "url": os.getenv("PIPELINE_MODEL_RELAY_URL", "http://model-relay.ai-pipeline.svc.cluster.local:8080")
+            .rstrip("/").removesuffix("/v1"),
+            "check_url": os.getenv("PIPELINE_MODEL_RELAY_URL", "http://model-relay.ai-pipeline.svc.cluster.local:8080")
+            .rstrip("/").removesuffix("/v1") + "/health",
+        },
+        {
+            "name": "OpenShell gateway",
+            "url": os.getenv("OPENSHELL_GATEWAY_ENDPOINT", "openshell.openshell-system.svc.cluster.local:8080"),
+            "check": "openshell",
+        },
+        {
             "name": "Fullsend Mint",
             "url": os.getenv("FULLSEND_MINT_URL", "https://fullsend-mint-dev.ai-pipeline.svc.cluster.local:8080").rstrip("/"),
             "check_url": f"{os.getenv('FULLSEND_MINT_URL', 'https://fullsend-mint-dev.ai-pipeline.svc.cluster.local:8080').rstrip('/')}/health",
@@ -140,6 +173,7 @@ def _system_status() -> dict[str, object]:
         services = list(executor.map(_check_service, services))
     for service in services:
         service.pop("check_url", None)
+        service.pop("check", None)
 
     return {
         "services": services,

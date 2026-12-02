@@ -45,6 +45,30 @@ class NotDeployedTests(unittest.TestCase):
         self.assertEqual(missing["status"], "not deployed")
         self.assertEqual(down["status"], "down")
 
+    def test_status_lists_model_relay_and_the_openshell_gateway(self):
+        def fake(service):
+            return {**service, "status": "up", "detail": "ok"}
+        with mock.patch.object(webapp, "_check_service", side_effect=fake):
+            services = webapp._system_status()["services"]
+        names = [s["name"] for s in services]
+        self.assertIn("Model Relay", names)
+        self.assertIn("OpenShell gateway", names)
+        relay = next(s for s in services if s["name"] == "Model Relay")
+        self.assertFalse(relay["url"].endswith("/v1"))
+        self.assertTrue(all("check" not in s and "check_url" not in s for s in services))
+
+    def test_openshell_gateway_is_down_unless_healthy(self):
+        if not webapp.OPEN_SHELL_AVAILABLE:
+            self.skipTest("OpenShell SDK not installed")
+        from openshell._proto import openshell_pb2
+        for status, expected in ((openshell_pb2.SERVICE_STATUS_HEALTHY, "up"),
+                                 (openshell_pb2.SERVICE_STATUS_DEGRADED, "down")):
+            client = mock.MagicMock()
+            client.__enter__.return_value.health.return_value = openshell_pb2.HealthResponse(status=status, version="0.1.4")
+            with mock.patch("openshell.SandboxClient", return_value=client):
+                result = webapp._check_openshell({"name": "OpenShell gateway", "url": "gw:8080"})
+            self.assertEqual(result["status"], expected)
+
 
 if __name__ == "__main__":
     unittest.main()

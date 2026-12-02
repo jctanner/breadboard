@@ -102,8 +102,13 @@ class OnboardingConfig:
         ).rstrip("/")
         self.server_url = os.getenv("GITHUB_SERVER_URL", f"https://github.{domain}").rstrip("/")
         self.mint_url = os.getenv("FULLSEND_MINT_URL", "")
-        self.inference_project = os.getenv("FULLSEND_GCP_PROJECT_ID", "")
-        self.inference_wif_provider = os.getenv("FULLSEND_GCP_WIF_PROVIDER", "")
+        # Every agent run goes through Model Relay (Fullsend's
+        # inference.gateway route, api-key auth). The key is the relay's
+        # fullsend-agents client key, set as the repository secret the run
+        # reads; the model must be a gateway/ model.
+        self.gateway_url = os.getenv("FULLSEND_INFERENCE_GATEWAY_URL", "").rstrip("/")
+        self.gateway_key = os.getenv("FULLSEND_INFERENCE_GATEWAY_API_KEY", "")
+        self.model = os.getenv("FULLSEND_ONBOARD_MODEL", "gateway/claude-opus-5-5")
         self.runtime = os.getenv("FULLSEND_ONBOARD_RUNTIME", "claude")
         # Passed through to the CLI so the scaffold targets this stack's
         # runners rather than a GitHub-hosted image name.
@@ -316,7 +321,7 @@ def resolve_credential(config: "OnboardingConfig | None" = None, repository: str
     return token, "personal-fallback", []
 
 
-def verify_credential(config: "OnboardingConfig", token: str) -> None:
+def verify_credential(config: "OnboardingConfig", token: str, repository: str = "") -> None:
     """Fail fast if the forge will not accept the credential.
 
     The CLI takes minutes and does its own work before it first authenticates,
@@ -324,9 +329,13 @@ def verify_credential(config: "OnboardingConfig", token: str) -> None:
     about whatever call happened to be first. One cheap call up front turns
     that into a credential problem stated as one.
     """
+    # The repository itself, not /user: an App installation token cannot
+    # read /user ("Resource not accessible by integration"), and whether the
+    # credential reaches this repository is the question that matters.
+    path = f"/repos/{repository}" if repository else "/user"
     try:
         response = requests.get(
-            f"{config.api_url}/user",
+            f"{config.api_url}{path}",
             headers={"Authorization": f"token {token}"},
             timeout=10,
             verify=config.verify_tls,
@@ -384,17 +393,60 @@ def build_command(repository: str, config: OnboardingConfig) -> list[str]:
     introduced from outside this module.
     """
     command = [
+        # No --skip-app-setup: Fullsend removed it with per-org installs
+        # (a502c0ae4), and per-repo setup no longer creates Apps.
         "fullsend", "github", "setup", repository,
-        "--skip-app-setup",
         "--runtime", config.runtime,
     ]
     if config.mint_url:
         command += ["--mint-url", config.mint_url]
-    if config.inference_project:
-        command += ["--inference-project", config.inference_project]
-    if config.inference_wif_provider:
-        command += ["--inference-wif-provider", config.inference_wif_provider]
+    command += [
+        "--inference-gateway-url", config.gateway_url,
+        "--inference-gateway-auth", "api-key",
+    ]
     return command
+
+
+GATEWAY_SECRET = "FULLSEND_INFERENCE_GATEWAY_API_KEY"
+
+
+def configure_gateway_access(repository: str, config: OnboardingConfig, token: str) -> None:
+    """Give the repository's runs the relay key and a gateway/ model.
+
+    Set through the forge API rather than ``fullsend secrets set``, which
+    takes the value as a process argument. The secret is sealed to the
+    repository's public key as on GitHub.
+    """
+    from nacl import encoding, public
+
+    headers = {"Authorization": f"token {token}"}
+    base = f"{config.api_url}/repos/{repository}/actions"
+
+    def call(method: str, path: str, **kwargs):
+        try:
+            response = requests.request(method, base + path, headers=headers, timeout=15,
+                                        verify=config.verify_tls, **kwargs)
+        except requests.RequestException as exc:
+            raise OnboardingError(f"could not reach the forge at {config.api_url}: {exc}") from exc
+        return response
+
+    response = call("GET", "/secrets/public-key")
+    if response.status_code != 200:
+        raise OnboardingError(f"could not read {repository}'s secrets key: HTTP {response.status_code}")
+    key = response.json()
+    sealed = public.SealedBox(public.PublicKey(key["key"].encode(), encoding.Base64Encoder()))
+    encrypted = sealed.encrypt(config.gateway_key.encode(), encoding.Base64Encoder()).decode()
+    response = call("PUT", f"/secrets/{GATEWAY_SECRET}",
+                    json={"encrypted_value": encrypted, "key_id": key["key_id"]})
+    if response.status_code not in (201, 204):
+        raise OnboardingError(f"could not set {GATEWAY_SECRET} on {repository}: HTTP {response.status_code}")
+
+    variable = {"name": "FULLSEND_MODEL", "value": config.model}
+    response = call("PATCH", "/variables/FULLSEND_MODEL", json=variable)
+    if response.status_code == 404:
+        response = call("POST", "/variables", json=variable)
+    if response.status_code not in (200, 201, 204):
+        raise OnboardingError(f"could not set FULLSEND_MODEL on {repository}: HTTP {response.status_code}")
 
 
 def browse_url(repository: str, number: int | None, config: OnboardingConfig) -> str | None:
@@ -438,6 +490,12 @@ def onboard_repository(
         )
 
     config = config or OnboardingConfig()
+    if not config.gateway_url or not config.gateway_key:
+        raise OnboardingError(
+            "Model Relay is not configured for onboarding (FULLSEND_INFERENCE_GATEWAY_URL and "
+            "the fullsend-model-relay-key Secret). Run `make host-relay-clients`, then restart "
+            "the dashboard. Repositories are not onboarded to direct Vertex."
+        )
     token, credential_kind, enrolled = resolve_credential(config, repository)
     enrolment_note = (
         f" Installed the Fullsend Apps on {repository.split('/', 1)[0]} first "
@@ -445,7 +503,7 @@ def onboard_repository(
         "before running agents there."
         if enrolled else ""
     )
-    verify_credential(config, token)
+    verify_credential(config, token, repository)
 
     existing = find_open_scaffold_pr(repository, config, token)
     if existing is not None:
@@ -474,10 +532,25 @@ def onboard_repository(
     if runner is None:
         runner = _exec_in_runner_pod
     exit_code, output = runner(command, env, config.timeout)
-    output = redact(output, [token])
+    output = redact(output, [token, config.gateway_key])
 
     pr_url, pr_number = _parse_pull_request(output)
     if exit_code == 0:
+        try:
+            configure_gateway_access(repository, config, token)
+        except OnboardingError as error:
+            return OnboardingResult(
+                repository=repository,
+                status="failed",
+                command=command,
+                exit_code=exit_code,
+                output=output,
+                pull_request_url=pr_url,
+                pull_request_browse_url=browse_url(repository, pr_number, config),
+                pull_request_number=pr_number,
+                branch=SCAFFOLD_BRANCH,
+                message=f"The scaffold was created but the relay key was not: {error}",
+            )
         return OnboardingResult(
             repository=repository,
             status="created",
@@ -490,6 +563,7 @@ def onboard_repository(
             branch=SCAFFOLD_BRANCH,
             message=(
                 f"Onboarded {repository} using a {credential_kind} credential.{enrolment_note} "
+                f"Its agents use Model Relay ({config.model}). "
                 "Review and merge the scaffold pull request to activate it."
             ),
         )

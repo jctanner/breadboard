@@ -27,6 +27,8 @@ SPEC.loader.exec_module(MODULE)
 REAL_VERIFY_CREDENTIAL = MODULE.verify_credential
 
 TOKEN = "ghs_atokenlongenoughtoredact"
+RELAY_KEY = "sk-oai-relaykeylongenoughtoredact"
+GATEWAY_CALLS: list = []
 CREATED = (
     "→ Setting up per-repo fullsend for acme/widget\n"
     "  ✓ Created PR #7: https://github.local/acme/widget/pull/7\n"
@@ -43,6 +45,11 @@ def _credential(monkeypatch):
     monkeypatch.delenv("FULLSEND_ONBOARD_APP_DIR", raising=False)
     monkeypatch.setattr(MODULE, "find_open_scaffold_pr", lambda *a, **k: None)
     monkeypatch.setattr(MODULE, "verify_credential", lambda *a, **k: None)
+    monkeypatch.setenv("FULLSEND_INFERENCE_GATEWAY_URL", "https://relay-api.local")
+    monkeypatch.setenv("FULLSEND_INFERENCE_GATEWAY_API_KEY", RELAY_KEY)
+    GATEWAY_CALLS.clear()
+    monkeypatch.setattr(MODULE, "configure_gateway_access",
+                        lambda repository, config, token: GATEWAY_CALLS.append((repository, config.model)))
 
 
 def _run(output=CREATED, exit_code=0, capture=None):
@@ -335,3 +342,33 @@ def test_an_owner_without_the_apps_is_enrolled_before_minting(tmp_path, monkeypa
     assert mint[0].endswith("/app/installations/42/access_tokens") and mint[1] == {"repositories": ["experiment/testrepo"]}
     assert "Installed the Fullsend Apps on experiment first (fullsend-triage, breadboard-onboarding)" in result.message
     assert "FULLSEND_ALLOWED_ORGS" in result.message
+
+
+def test_onboarded_repositories_use_the_relay_gateway_not_vertex():
+    capture = {}
+    result = MODULE.onboard_repository("acme/widget", runner=_run(capture=capture))
+    command = capture["command"]
+    assert command[command.index("--inference-gateway-url") + 1] == "https://relay-api.local"
+    assert command[command.index("--inference-gateway-auth") + 1] == "api-key"
+    assert "--inference-project" not in command and "--inference-wif-provider" not in command
+    assert GATEWAY_CALLS == [("acme/widget", "gateway/claude-opus-5-5")]
+    assert result.status == "created"
+
+
+def test_onboarding_without_the_relay_is_refused(monkeypatch):
+    monkeypatch.delenv("FULLSEND_INFERENCE_GATEWAY_API_KEY")
+    with pytest.raises(MODULE.OnboardingError, match="Model Relay is not configured"):
+        MODULE.onboard_repository("acme/widget", runner=_run())
+
+
+def test_the_relay_key_never_appears_in_the_result():
+    result = MODULE.onboard_repository("acme/widget", runner=_run(CREATED + RELAY_KEY + "\n", 1))
+    assert RELAY_KEY not in str(result.as_dict())
+
+
+def test_a_failed_relay_key_step_is_reported(monkeypatch):
+    def refuse(*_a):
+        raise MODULE.OnboardingError("HTTP 403")
+    monkeypatch.setattr(MODULE, "configure_gateway_access", refuse)
+    result = MODULE.onboard_repository("acme/widget", runner=_run())
+    assert result.status == "failed" and "relay key was not" in result.message

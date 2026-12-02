@@ -37,6 +37,16 @@ server:
   # Use the pipeline namespace so sandbox pods can mount the pipeline PVCs.
   # PVCs are namespace-scoped and cannot be mounted across namespaces.
   sandboxNamespace: ai-pipeline
+  # Dashboard OpenShell jobs mount the pipeline PVCs into the sandbox through
+  # caller driver config, which OpenShell 0.1.4 refuses unless enabled here.
+  # Resource admission stays on: only PVCs labelled
+  # openshell.ai/sandbox-attachable=true for the job's workspace
+  # (deploy/k8s/14-pipeline-storage.yaml) can be attached.
+  drivers:
+    kubernetes:
+      allowDriverConfig: true
+      resourceAdmission:
+        enabled: true
   workspaceStorageClass: local-path
   disableTls: true
   auth:

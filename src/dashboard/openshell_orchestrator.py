@@ -266,6 +266,12 @@ class OpenShellOrchestrator:
         )
         return config
 
+    # k3s's Service range: where the in-cluster services the job may reach
+    # (the relay among them) resolve.
+    SERVICE_CIDRS = tuple(
+        c for c in os.environ.get("OPENSHELL_SERVICE_CIDRS", "10.43.0.0/16").split(",") if c.strip()
+    )
+
     def _spec(self, environment: dict[str, str]) -> Any:
         template = openshell_pb2.SandboxTemplate(
             image="pipeline-agent:latest",
@@ -276,7 +282,12 @@ class OpenShellOrchestrator:
             filesystem=sandbox_pb2.FilesystemPolicy(
                 include_workdir=True,
                 read_only=["/usr", "/lib", "/proc", "/dev/urandom", "/app", "/etc", "/var/log"],
-                read_write=["/sandbox", "/tmp", "/dev/null"],
+                # The pipeline PVCs mounted under /app (see _driver_config)
+                # are the job's outputs; /app itself stays read-only.
+                read_write=[
+                    "/sandbox", "/tmp", "/dev/null",
+                    "/app/issues", "/app/workspace", "/app/logs", "/app/artifacts",
+                ],
             ),
             landlock=sandbox_pb2.LandlockPolicy(compatibility="best_effort"),
         )
@@ -288,10 +299,16 @@ class OpenShellOrchestrator:
         # direct Google or Anthropic egress: all model traffic goes through
         # the relay. Keep the policy host-scoped and port-scoped.
         internal_endpoints = ("**.ai-pipeline.svc.cluster.local",)
+        # OpenShell matches the resolved executable, so list real paths:
+        # Claude Code is a native binary inside its npm package, and node
+        # and Python live under /usr/local in the pipeline-agent image.
         network_binaries = (
             "/usr/local/bin/claude",
+            "/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
             "/usr/bin/node",
+            "/usr/local/bin/node",
             "/usr/local/bin/python3",
+            "/usr/local/bin/python3.13",
             "/usr/local/bin/python",
             "/usr/bin/curl",
             "/usr/bin/git",
@@ -313,6 +330,9 @@ class OpenShellOrchestrator:
                     access=sandbox_pb2.NETWORK_ACCESS_PRESET_FULL,
                 )
                 endpoint.ports.extend(ports)
+                # OpenShell resolves wildcard hosts to public addresses only;
+                # in-cluster services need their private range allowed.
+                endpoint.allowed_ips.extend(self.SERVICE_CIDRS)
 
         return openshell_pb2.SandboxSpec(
             environment=environment,
@@ -466,7 +486,7 @@ class OpenShellOrchestrator:
                 sandbox_credentials = environment["GOOGLE_APPLICATION_CREDENTIALS"]
                 for sandbox_path, content in self._credential_files(credentials_path, sandbox_credentials):
                     copy_result = client.exec(
-                        sandbox.id,
+                        sandbox_name,
                         [
                             "/bin/bash",
                             "-lc",
@@ -475,6 +495,7 @@ class OpenShellOrchestrator:
                                 path=shlex.quote(sandbox_path),
                             ),
                         ],
+                        workspace=self.WORKSPACE,
                         stdin=content,
                         timeout_seconds=30,
                     )
@@ -484,8 +505,9 @@ class OpenShellOrchestrator:
                             f"{copy_result.stderr or copy_result.stdout}"
                         )
                     verify_result = client.exec(
-                        sandbox.id,
+                        sandbox_name,
                         ["/bin/bash", "-lc", f"test -s {shlex.quote(sandbox_path)}"],
+                        workspace=self.WORKSPACE,
                         timeout_seconds=30,
                     )
                     if verify_result.exit_code != 0:
@@ -503,8 +525,9 @@ class OpenShellOrchestrator:
             log_path.parent.mkdir(parents=True, exist_ok=True)
             with log_path.open("wb") as log_file:
                 result = client.exec(
-                    sandbox.id,
+                    sandbox_name,
                     command,
+                    workspace=self.WORKSPACE,
                     stream_output=False,
                     timeout_seconds=24 * 60 * 60,
                 )

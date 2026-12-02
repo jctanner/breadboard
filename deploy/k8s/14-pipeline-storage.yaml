@@ -5,6 +5,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: pipeline-issues
   namespace: ai-pipeline
+  labels:
+    # OpenShell resource admission: dashboard OpenShell jobs (workspace
+    # "breadboard") mount this volume. Only these labelled volumes are
+    # attachable; see allowDriverConfig in openshell-values.yaml.
+    openshell.ai/sandbox-attachable: "true"
+    openshell.ai/sandbox-attachable-workspace: breadboard
 spec:
   accessModes:
     - ReadWriteOnce  # Single node (K3s local-path limitation)
@@ -19,6 +25,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: pipeline-workspace
   namespace: ai-pipeline
+  labels:
+    # OpenShell resource admission: dashboard OpenShell jobs (workspace
+    # "breadboard") mount this volume. Only these labelled volumes are
+    # attachable; see allowDriverConfig in openshell-values.yaml.
+    openshell.ai/sandbox-attachable: "true"
+    openshell.ai/sandbox-attachable-workspace: breadboard
 spec:
   accessModes:
     - ReadWriteOnce
@@ -33,6 +45,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: pipeline-logs
   namespace: ai-pipeline
+  labels:
+    # OpenShell resource admission: dashboard OpenShell jobs (workspace
+    # "breadboard") mount this volume. Only these labelled volumes are
+    # attachable; see allowDriverConfig in openshell-values.yaml.
+    openshell.ai/sandbox-attachable: "true"
+    openshell.ai/sandbox-attachable-workspace: breadboard
 spec:
   accessModes:
     - ReadWriteOnce
@@ -47,6 +65,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: pipeline-context
   namespace: ai-pipeline
+  labels:
+    # OpenShell resource admission: dashboard OpenShell jobs (workspace
+    # "breadboard") mount this volume. Only these labelled volumes are
+    # attachable; see allowDriverConfig in openshell-values.yaml.
+    openshell.ai/sandbox-attachable: "true"
+    openshell.ai/sandbox-attachable-workspace: breadboard
 spec:
   accessModes:
     - ReadWriteOnce
@@ -75,6 +99,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: pipeline-artifacts
   namespace: ai-pipeline
+  labels:
+    # OpenShell resource admission: dashboard OpenShell jobs (workspace
+    # "breadboard") mount this volume. Only these labelled volumes are
+    # attachable; see allowDriverConfig in openshell-values.yaml.
+    openshell.ai/sandbox-attachable: "true"
+    openshell.ai/sandbox-attachable-workspace: breadboard
 spec:
   accessModes:
     - ReadWriteOnce

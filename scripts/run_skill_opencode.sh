@@ -163,6 +163,12 @@ elif [ -f "/app/.claude/skills/$SKILL_NAME/SKILL.md" ]; then
   SKILL_MD=$(cat "/app/.claude/skills/$SKILL_NAME/SKILL.md")
 fi
 
+# Drop the YAML front matter: it is skill metadata, not instructions, and a
+# message starting with "---" is read by `opencode run` as an option.
+if [ "${SKILL_MD:0:3}" = "---" ]; then
+  SKILL_MD=$(printf '%s\n' "$SKILL_MD" | awk 'NR == 1 { next } !done && /^---[[:space:]]*$/ { done = 1; next } done')
+fi
+
 PROMPT=""
 if [ -n "$SKILL_MD" ]; then
   PROMPT="$SKILL_MD"
@@ -229,13 +235,22 @@ fi
 # Run OpenCode in background, streaming to FIFO
 # --model requires provider/model format (e.g. "google-vertex-anthropic/claude-opus-4-6")
 $STRACE_CMD opencode run --model "$MODEL" --format json \
-  --dangerously-skip-permissions "$PROMPT" 2>/tmp/opencode-stderr.log > "$opencode_fifo" &
+  --dangerously-skip-permissions -- "$PROMPT" 2>/tmp/opencode-stderr.log > "$opencode_fifo" &
 opencode_pid=$!
 
 # Parse stream with OpenCode-specific parser
 python3 -u /app/scripts/stream-opencode.py --pid "$opencode_pid" < "$opencode_fifo"
 
 EXIT_CODE=$?
+# OpenCode reports argument and model errors on stderr, which the JSON
+# stream parser never sees; show them rather than finish silently.
+# (The fork's own [opencode-debug] traces and stack frames are left out.)
+OPENCODE_ERRORS=$(grep -vE 'opencode-debug|^[[:space:]]+at ' /tmp/opencode-stderr.log 2>/dev/null | grep -iE 'error|invalid|unknown|not found|denied' | tail -n 20 || true)
+if [ -n "$OPENCODE_ERRORS" ]; then
+  echo
+  echo "OpenCode errors:"
+  echo "$OPENCODE_ERRORS"
+fi
 echo
 echo "Execution finished at: $(date)"
 echo "Exit code: $EXIT_CODE"

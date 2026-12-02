@@ -381,3 +381,23 @@ Phase 1, done and verified on corsair:
   mode.
 - Test fixtures added to the GitHub emulator: `fullsend-dev/relay-smoke-skills`
   (one `pong` skill) and `fullsend-dev/relay-onboard-check`.
+
+Follow-ups the same day (jtanner: "Yes to all"):
+
+- **Relay `@default` fix merged** to model-relay `main` (b0f0f68, pushed).
+- **OpenShell jobs work end to end through the relay** (job
+  `bb-os-b4f5d7cea4`, Claude Code answered on Sonnet 5.5). Needed:
+  `allowDriverConfig: true` with resource admission kept on
+  (`deploy/k8s/openshell-values.yaml`) and the five pipeline PVCs labelled
+  attachable for workspace `breadboard` (`14-pipeline-storage.yaml`);
+  SDK 0.1.4 `exec(name, ..., workspace=)`; policy `read_write` for the PVC
+  mounts under the read-only `/app`; `allowed_ips` 10.43.0.0/16 because
+  wildcard hosts resolve to public addresses only; and real binary paths in
+  the network allowlist (Claude Code's native `claude.exe`, `/usr/local/bin/node`,
+  `python3.13`).
+- **OpenCode skill jobs work through the relay** (job
+  `pong-all-claude-opus-5-5-1202-180428-06f5a2`). Cause: the CLI wrapper
+  passed SKILL.md, front matter and all, as the message; `opencode run` read
+  the leading `---` as an option and failed silently into a log nobody saw.
+  Front matter is stripped, the message follows `--`, and real OpenCode
+  errors are now shown.

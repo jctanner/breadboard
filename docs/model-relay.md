@@ -87,8 +87,12 @@ the project through Cloud Resource Manager, which rejects the relay's token.
 
 - **OpenShell jobs** get the same settings; the dashboard copies the
   credential and its workload key into the sandbox (rewriting the key path).
-  The sandbox policy allows only in-cluster services, including the relay's
-  8080 and 8082, and no direct Google egress.
+  The sandbox policy allows only in-cluster services (the k3s Service range,
+  `OPENSHELL_SERVICE_CIDRS`), including the relay's 8080 and 8082, and no
+  direct Google egress. The jobs mount the pipeline PVCs, which needs
+  `allowDriverConfig` on the OpenShell gateway (`openshell-values.yaml`);
+  resource admission stays on, so only the PVCs labelled
+  `openshell.ai/sandbox-attachable` for workspace `breadboard` attach.
 - **OpenCode jobs** (`harness=opencode`): `scripts/lib/opencode_relay.sh`
   sets the `google-vertex-anthropic` provider's `baseURL` to the relay's
   Vertex path, so OpenCode authenticates with the same relay credential. The

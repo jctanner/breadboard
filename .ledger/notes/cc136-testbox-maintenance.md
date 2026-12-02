@@ -533,3 +533,6 @@ Cleanups (2026-12-02, jtanner: "do #3 and #6"):
   installed profile (the binding that replaced the dropped sandbox patches).
   `25-reset-conformance.sh --yes` cleared it; the precondition itself still
   needs to allow that binding.
+- Backup retention (jtanner): keep indefinitely —
+  `/data/backups/cc136-20261201/` (cold copies, 9.9 GB),
+  `backups/cc136-20261201/` and `backups/cc136-20261202-relay-pre-version-fix/`.

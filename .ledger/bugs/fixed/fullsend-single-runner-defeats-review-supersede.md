@@ -69,3 +69,18 @@ Still to verify before closing: a code-agent PR (opened, then labelled
 `ready-for-review`) should show the first review cancelled and one review
 and one fix completed. Also check that cancelling a review mid-run tears
 down its OpenShell sandbox.
+
+## Status (2026-12-02)
+
+Fixed on corsair by c73530310 (two agent runners, `github-actions-runner-0`
+and `-1`, registered as `fullsend-agent-runner` and `fullsend-agent-runner-1`;
+the egress policy selects both). Not yet observed end to end: the CC-144 final
+take should show run 204's review superseding run 203's. Move to `fixed/` once
+it does.
+
+## Verified fixed (2026-12-03)
+
+CC-144 final take, `demos/envguard` PR #3: review run 238 (`opened`) was
+cancelled 3 s after starting when run 239 (`labeled ready-for-review`) routed
+to Review on the second runner; one review completed, then one fix per review
+round. No runner wait.

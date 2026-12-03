@@ -21,6 +21,11 @@
 
 ## Current milestone
 
+- [CC-144: narrated demo, Breadboard as a local dev stack for Fullsend](plans/cc144-fullsend-devstack-demo-plan.md):
+  closed 2026-12-03. Scripts, narration text and the envguard fixture are in
+  `var/demos/fullsend-devstack/`; the recorded takes stay in
+  `~/.cache/fullsend-demo-video/` and are not committed.
+
 - [CC-75: w530 Initiatives scenario and demo](tasks/blocked/cc75-w530-initiatives-scenario.md):
   phase 1 inventory and [plan](plans/cc75-w530-initiatives-scenario-plan.md)
   await human review; w530 unreachable; relay credentials are the human's step.

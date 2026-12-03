@@ -1,0 +1,304 @@
+{
+ "voice": "bm_lewis",
+ "lang": "en-gb",
+ "speed": 1.05,
+ "pronunciations": {
+  "K3s": "kˈeɪ θɹˈiːs"
+ },
+ "lines": [
+  {
+   "clip": "ch0-cold-open",
+   "scene": 0,
+   "at": 0.6,
+   "text": "This is Fullsend, end to end on one machine. One issue, through every agent role, and nothing leaves the box but model calls."
+  },
+  {
+   "clip": "ch1-architecture",
+   "scene": 1,
+   "at": 0.8,
+   "text": "Everything runs on one K3s node. These are the live pods: the GitHub, Jira and GitLab emulators, Fullsend's mint and runners, Model Relay, and the dashboards."
+  },
+  {
+   "clip": "ch1-architecture",
+   "scene": 2,
+   "at": 0.6,
+   "text": "Every testbox dot local name ends at one ingress proxy, with certificates from an internal authority that can only sign names in this domain. The GitHub emulator speaks REST, GraphQL, Git, Apps and Actions."
+  },
+  {
+   "clip": "ch1-architecture",
+   "scene": 3,
+   "at": 0.6,
+   "text": "Breadboard provides the forge, the runners, the token mint and the sandbox controller. Fullsend provides the shim, the dispatch workflow and the agent harnesses, with a small local patch set."
+  },
+  {
+   "clip": "ch1-architecture",
+   "scene": 4,
+   "at": 0.6,
+   "text": "To act, an agent trades the job's O I D C assertion at the mint for a one-hour token, for one role and one repository. Model calls leave through exactly one door, Model Relay, which we'll come back to."
+  },
+  {
+   "clip": "ch2-tour",
+   "scene": 1,
+   "at": 0.8,
+   "text": "The dashboard's status page checks each built-in service live, at its address inside the cluster: the three emulators, Markov, Observatory, MLflow, the mint, Model Relay and the OpenShell gateway."
+  },
+  {
+   "clip": "ch2-tour",
+   "scene": 2,
+   "at": 0.4,
+   "text": "The ticket browser reads all three emulators at once."
+  },
+  {
+   "clip": "ch2-tour",
+   "scene": 3,
+   "at": 0.4,
+   "text": "In the GitHub emulator, fullsend-ai slash fullsend holds Fullsend's dispatch chain, mirrored from an upstream commit."
+  },
+  {
+   "clip": "ch2-tour",
+   "scene": 4,
+   "at": 0.4,
+   "text": "Each Fullsend role is a real GitHub App here, with its own bot identity and its own tokens."
+  },
+  {
+   "clip": "ch2-tour",
+   "scene": 5,
+   "at": 0.4,
+   "text": "Jobs run on self-hosted runners inside the cluster."
+  },
+  {
+   "clip": "ch2-tour",
+   "scene": 6,
+   "at": 0.4,
+   "text": "The Fullsend dashboard is a read-only view of that machinery: runs and their jobs, with skipped roles greyed out; the agent pods running now; and the repositories the mint will serve."
+  },
+  {
+   "clip": "ch2-tour",
+   "scene": 7,
+   "at": 0.4,
+   "text": "And Model Relay is the one gateway for inference: every project, key and upstream account in one place."
+  },
+  {
+   "clip": "ch2-tour",
+   "scene": 8,
+   "at": 0.6,
+   "text": "Here's what happens to each model call. The agent speaks the ordinary Anthropic Messages API to the relay, with a relay key. The relay maps the key to its project, checks the model is granted, and picks the upstream account. It rewrites the request for Vertex, drops the relay key, and attaches a Google access token minted from the stored service account. The reply streams back, and the usage is recorded."
+  },
+  {
+   "clip": "ch3-onboard",
+   "scene": 1,
+   "at": 0.4,
+   "text": "We start from nothing: an empty organisation called demos, made in the emulator's admin pages."
+  },
+  {
+   "clip": "ch3-onboard",
+   "scene": 2,
+   "at": 0.4,
+   "text": "Then a public repository, env guard: a small command-line tool that checks dot env files against a schema."
+  },
+  {
+   "clip": "ch3-onboard",
+   "scene": 3,
+   "at": 0.4,
+   "text": "The code arrives the ordinary way: clone, commit, and git push over HTTPS, into the emulator's Git transport."
+  },
+  {
+   "clip": "ch3-onboard",
+   "scene": 4,
+   "at": 0.4,
+   "text": "Onboarding is per repository. The dashboard runs Fullsend's own setup command against the emulator, with Model Relay as the inference gateway."
+  },
+  {
+   "clip": "ch3-onboard",
+   "scene": 5,
+   "at": 0.4,
+   "text": "It also enrols this one repository with the mint, per repository, as upstream."
+  },
+  {
+   "clip": "ch3-onboard",
+   "scene": 6,
+   "at": 0.4,
+   "text": "Onboarding opens a pull request with the per-repo shim workflow and the dot fullsend configuration. A maintainer merges it, and the repository is live."
+  },
+  {
+   "clip": "ch3-onboard",
+   "scene": 7,
+   "at": 0.4,
+   "text": "In the relay, the demo gets its own project, routed to the upstream account, so its usage stands on its own."
+  },
+  {
+   "clip": "ch3-onboard",
+   "scene": 8,
+   "at": 0.4,
+   "text": "Then a key for the repository, issued in that project. It's masked here, and it goes straight into the repository's secrets, sealed to its public key, without ever being printed."
+  },
+  {
+   "clip": "ch4-triage",
+   "scene": 1,
+   "at": 0.4,
+   "text": "A user files a bug: a quoted secret containing a hash sign is reported as too short. Filing it is the only thing a human does here."
+  },
+  {
+   "clip": "ch4-triage",
+   "scene": 2,
+   "at": 0.4,
+   "text": "Each event starts one shim run. Every role is a job; Route picks triage."
+  },
+  {
+   "clip": "ch4-triage",
+   "scene": 3,
+   "at": 0.4,
+   "text": "Here's what the runner does with that job. The agent runners are ordinary self-hosted Actions runners, and their network stops at the cluster. The job trades its O I D C token at the mint for the role's token, then asks the OpenShell gateway for a sandbox. The agent inside has no network of its own."
+  },
+  {
+   "clip": "ch4-triage",
+   "scene": 4,
+   "at": 0.4,
+   "text": "The job log shows those steps for real: providers for this role only, and a run-scoped inference provider that holds the relay key and expires within a day. Then OpenShell creates the sandbox as a Kubernetes Sandbox object, bootstraps it, copies in the code, scans it, and checks that GitHub is reachable from inside."
+  },
+  {
+   "clip": "ch4-triage",
+   "scene": 5,
+   "at": 0.4,
+   "text": "The agent itself took under two minutes, shown here at fifteen times."
+  },
+  {
+   "clip": "ch4-triage",
+   "scene": 7,
+   "at": 0.4,
+   "text": "The mint's audit line for this token: role triage, this repository only, issues write, contents read, for one hour."
+  },
+  {
+   "clip": "ch4-triage",
+   "scene": 8,
+   "at": 0.4,
+   "text": "The verdict: the parser strips the comment at the first hash before it removes the quotes, so the value keeps its opening quote and three characters. Triage labels it ready to code, for seventy-two cents."
+  },
+  {
+   "clip": "ch5-code",
+   "scene": 1,
+   "at": 0.4,
+   "text": "The ready to code label is the hand-off. The next run routes to code."
+  },
+  {
+   "clip": "ch5-code",
+   "scene": 2,
+   "at": 0.4,
+   "text": "Code is the first stage that can write. Only the code and fix roles get the write-capable GitHub profile. About three minutes."
+  },
+  {
+   "clip": "ch5-code",
+   "scene": 4,
+   "at": 0.4,
+   "text": "Its token comes from the same mint, for a different role, still scoped to this one repository."
+  },
+  {
+   "clip": "ch5-code",
+   "scene": 5,
+   "at": 0.4,
+   "text": "The coder bot opens pull request number three, linked to the issue: the parser now keeps a hash inside quotes as part of the value, with new parser tests. Seventy-three cents."
+  },
+  {
+   "clip": "ch6-review",
+   "scene": 1,
+   "at": 0.4,
+   "text": "Opening the pull request starts review, under a separate App and identity."
+  },
+  {
+   "clip": "ch6-review",
+   "scene": 2,
+   "at": 0.4,
+   "text": "Then a label starts a second review run."
+  },
+  {
+   "clip": "ch6-review",
+   "scene": 3,
+   "at": 0.4,
+   "text": "Same concurrency group: the newer run supersedes the older one, as on GitHub."
+  },
+  {
+   "clip": "ch6-review",
+   "scene": 5,
+   "at": 0.4,
+   "text": "No agent approves its own work. The review agent reads the issue and the diff, assesses the risk, then reviews. Eight minutes, here at thirty times."
+  },
+  {
+   "clip": "ch6-review",
+   "scene": 7,
+   "at": 0.4,
+   "text": "And it requests changes. The new error for a malformed quoted value would print the raw value: a secret leak, in a tool that checks secret files."
+  },
+  {
+   "clip": "ch7-fix",
+   "scene": 1,
+   "at": 0.4,
+   "text": "On a pull request a bot opened, changes requested is enough to start the fix role."
+  },
+  {
+   "clip": "ch7-fix",
+   "scene": 2,
+   "at": 0.4,
+   "text": "No human in the loop: the fix agent reads the review, works on the same branch, and pushes a commit that keeps dot env values out of parse errors."
+  },
+  {
+   "clip": "ch7-fix",
+   "scene": 6,
+   "at": 0.4,
+   "text": "The push starts review again. This time it finds that the invalid-key error can still echo part of a line, and that stricter parsing could reject files that used to pass. Changes requested, again."
+  },
+  {
+   "clip": "ch7-fix",
+   "scene": 9,
+   "at": 0.4,
+   "text": "Round two: the fix drops that text from the error, and adds a changelog entry."
+  },
+  {
+   "clip": "ch7-fix",
+   "scene": 11,
+   "at": 0.4,
+   "text": "Review three: approved, with three low-severity notes, and the pull request is labelled ready for merge."
+  },
+  {
+   "clip": "ch7-fix",
+   "scene": 13,
+   "at": 0.4,
+   "text": "Two rounds, no human in the loop, and the loop stopped on an approval, well before Fullsend's cap. Merging stays a human decision."
+  },
+  {
+   "clip": "ch7-fix",
+   "scene": 14,
+   "at": 0.4,
+   "text": "And every run in one table: each event, the role Route chose, the roles that skipped, and the runner that took it."
+  },
+  {
+   "clip": "ch8-relay",
+   "scene": 1,
+   "at": 0.4,
+   "text": "What the cluster holds: relay keys, and one credential that looks like Google's, but whose token URL is the relay itself. The repository's only secret is its relay key. Apart from the relay, nothing here holds a Google credential."
+  },
+  {
+   "clip": "ch8-relay",
+   "scene": 2,
+   "at": 0.4,
+   "text": "Swapping a project's upstream account changes no client key."
+  },
+  {
+   "clip": "ch8-relay",
+   "scene": 3,
+   "at": 0.4,
+   "text": "Here are this run's calls as the relay saw them: every request, its model, its tokens and its latency."
+  },
+  {
+   "clip": "ch8-relay",
+   "scene": 4,
+   "at": 0.4,
+   "text": "By stage: two hundred and thirty-eight requests in all. The bots' own reports put the run at about fourteen dollars."
+  },
+  {
+   "clip": "ch9-recap",
+   "scene": 0,
+   "at": 0.6,
+   "text": "One K3s node: emulated forges, Fullsend's own workflows, per-repository tokens, sandboxed agents, and one metered gateway for every model call. Breadboard does it all, locally."
+  }
+ ]
+}

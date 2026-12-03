@@ -123,3 +123,31 @@ checkouts.fullsend_prototype/
 
 # Local Google service-account credential; never publish.
 /strat-creator-evals-key.json
+
+# Demo artifacts: recordings, narration audio, screenshots, captures and
+# other generated output. Demo scripts, notes and narration text under
+# var/demos/ are committed; what they produce stays out of the repository
+# (the CC-144 takes live in ~/.cache/fullsend-demo-video/).
+var/demos/**/*.mp4
+var/demos/**/*.webm
+var/demos/**/*.mkv
+var/demos/**/*.mov
+var/demos/**/*.gif
+var/demos/**/*.wav
+var/demos/**/*.mp3
+var/demos/**/*.m4a
+var/demos/**/*.ogg
+var/demos/**/*.flac
+var/demos/**/*.png
+var/demos/**/*.jpg
+var/demos/**/*.jpeg
+var/demos/**/*.webp
+var/demos/**/*.log
+var/demos/**/*.har
+var/demos/**/*.trace.zip
+var/demos/**/takes/
+var/demos/**/captures/
+var/demos/**/screenshots/
+var/demos/**/rendered/
+var/demos/**/out/
+var/demos/**/node_modules/

@@ -1,0 +1,17 @@
+[vars.DATABASE_URL]
+type = "url"
+required = true
+
+[vars.PORT]
+type = "int"
+default = 8080
+
+[vars.LOG_LEVEL]
+type = "enum"
+values = ["debug", "info", "warning", "error"]
+default = "info"
+
+[vars.SESSION_SECRET]
+type = "str"
+min_length = 16
+secret = true

@@ -1,0 +1,24 @@
+graph LR
+    gh["GitHub emulator<br/>queues the job"] -->|"label: fullsend"| runner
+    subgraph aip["namespace ai-pipeline"]
+        subgraph rp["Actions runner pod · egress: cluster only"]
+            runner["fullsend agent runners (2)<br/>Fullsend CLI · OpenShell CLI"]
+        end
+        mint["Fullsend Mint"]
+        subgraph sb["Sandbox pod (agents.x-k8s.io Sandbox)"]
+            sup["OpenShell supervisor<br/>proxy + policy"]
+            agent["agent container<br/>sandbox user · only /sandbox writable<br/>no network of its own"]
+        end
+        relay["Model Relay"]
+    end
+    subgraph osys["namespace openshell-system"]
+        gw["OpenShell gateway<br/>providers · run-scoped inference provider"]
+    end
+    ctrl["agent-sandbox controller"]
+    runner -->|"1 · OIDC → role token"| mint
+    runner -->|"2 · providers, policy,<br/>create sandbox"| gw
+    gw -->|"Sandbox object"| ctrl --> sb
+    runner -->|"3 · workspace, skills,<br/>role token"| agent
+    agent -->|"all egress"| sup
+    sup -->|"github-ro / github-code profile"| gh
+    sup -->|"inference provider · relay key"| relay

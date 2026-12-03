@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant A as Agent in its sandbox
+    participant R as Model Relay
+    participant V as Google Vertex
+    A->>R: POST /v1/messages · x-api-key: relay key
+    Note over R: key → its project → model granted? → upstream account
+    R->>R: Messages → Vertex rawPredict (model ID, API version)
+    R->>R: drop the relay key, attach a Google access token<br/>minted from the stored service account, refreshed as needed
+    R->>V: streamRawPredict · Bearer Google token
+    V-->>R: streamed reply with token usage
+    R->>R: record usage for that project
+    R-->>A: the same stream, as Messages
+    Note over A,V: The agent never sees the Google token. Google never sees the relay key.

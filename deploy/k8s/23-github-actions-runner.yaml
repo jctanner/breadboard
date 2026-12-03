@@ -1,5 +1,17 @@
+# A StatefulSet, not a Deployment, so each runner keeps a stable name: the
+# emulator registers runners by name and the runner never deregisters, so a
+# name per pod would leave a stale offline runner behind on every restart.
+# Pod 0 is fullsend-agent-runner, as before; pod N is fullsend-agent-runner-N.
+#
+# Two runners, because every Fullsend job (Route and the agent stages) runs
+# on this label. With one, the Route of a second event for the same PR (the
+# code agent opens the PR, then labels it ready-for-review) waits until the
+# first review finishes, so its review's cancel-in-progress finds nothing to
+# cancel and the review (and fix) run twice. With a spare runner the Route
+# runs at once and the new review supersedes the old one, as on GitHub.
+# See .ledger/bugs/open/fullsend-single-runner-defeats-review-supersede.md.
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: github-actions-runner
   namespace: ai-pipeline
@@ -7,7 +19,10 @@ metadata:
     app: github-actions-runner
     breadboard.dev/role: fullsend
 spec:
-  replicas: 1
+  replicas: 2
+  serviceName: github-actions-runner
+  # Runners are independent; start and restart them together.
+  podManagementPolicy: Parallel
   revisionHistoryLimit: 2
   selector:
     matchLabels:
@@ -28,6 +43,12 @@ spec:
             - |
               cp /etc/breadboard-ca/ca.crt /usr/local/share/ca-certificates/breadboard-internal-ca.crt
               update-ca-certificates
+              ordinal="${POD_NAME##*-}"
+              if [ "${ordinal}" = 0 ]; then
+                export RUNNER_NAME=fullsend-agent-runner
+              else
+                export RUNNER_NAME="fullsend-agent-runner-${ordinal}"
+              fi
               exec python /app/runner.py
           env:
             - name: GITHUB_EMULATOR_URL
@@ -46,8 +67,11 @@ spec:
             # Registration needs the admin token; the credential above is it.
             - name: RUNNER_SCOPE
               value: site
-            - name: RUNNER_NAME
-              value: fullsend-agent-runner
+            # RUNNER_NAME is set in the command from the pod's ordinal.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: RUNNER_LABELS
               value: fullsend
             # The workspace and RUNNER_TEMP are siblings under one

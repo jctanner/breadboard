@@ -30,7 +30,7 @@ talk to the in-cluster gateway. From the host, run CLI commands inside that
 runner with `kubectl exec`:
 
 ```bash
-kubectl exec -n ai-pipeline deploy/github-actions-runner -- openshell sandbox list
+kubectl exec -n ai-pipeline statefulset/github-actions-runner -- openshell sandbox list
 ```
 
 An empty list is normal before the first agent run.
@@ -71,14 +71,14 @@ is installed in the Fullsend runner and already points at this stack's gateway.
 Create a named sandbox in detached mode:
 
 ```bash
-kubectl exec -n ai-pipeline deploy/github-actions-runner -- \
+kubectl exec -n ai-pipeline statefulset/github-actions-runner -- \
   openshell sandbox create --name direct-agent-demo --detach
 ```
 
 Launch Claude Code in the sandbox with OpenShell's gRPC exec path:
 
 ```bash
-kubectl exec -it -n ai-pipeline deploy/github-actions-runner -- \
+kubectl exec -it -n ai-pipeline statefulset/github-actions-runner -- \
   openshell sandbox exec --name direct-agent-demo --tty -- claude
 ```
 
@@ -92,7 +92,7 @@ This stack's sandbox does not inherit credentials from the runner. Check its
 provider attachments with:
 
 ```bash
-kubectl exec -n ai-pipeline deploy/github-actions-runner -- \
+kubectl exec -n ai-pipeline statefulset/github-actions-runner -- \
   openshell sandbox provider list direct-agent-demo
 ```
 
@@ -111,15 +111,15 @@ For example, ask it to explain the contents of its working directory. Open a
 second terminal to watch the sandbox appear and inspect its logs:
 
 ```bash
-kubectl exec -n ai-pipeline deploy/github-actions-runner -- openshell sandbox list
-kubectl exec -n ai-pipeline deploy/github-actions-runner -- openshell logs direct-agent-demo --tail
+kubectl exec -n ai-pipeline statefulset/github-actions-runner -- openshell sandbox list
+kubectl exec -n ai-pipeline statefulset/github-actions-runner -- openshell logs direct-agent-demo --tail
 ```
 
 The sandbox is kept by default so you can run more commands and inspect it.
 Delete this one sandbox when finished:
 
 ```bash
-kubectl exec -n ai-pipeline deploy/github-actions-runner -- openshell sandbox delete direct-agent-demo
+kubectl exec -n ai-pipeline statefulset/github-actions-runner -- openshell sandbox delete direct-agent-demo
 ```
 
 OpenShell starts sandboxes with the gateway's configured policy. The local
@@ -146,7 +146,7 @@ The OpenShell sandbox workloads are created in `ai-pipeline` by the sandbox
 controller. List sandboxes through the runner's configured OpenShell client:
 
 ```bash
-kubectl exec -n ai-pipeline deploy/github-actions-runner -- openshell sandbox list
+kubectl exec -n ai-pipeline statefulset/github-actions-runner -- openshell sandbox list
 ```
 
 When a sandbox is listed, put its name in `SANDBOX_NAME` and stream its
@@ -154,7 +154,7 @@ OpenShell logs:
 
 ```bash
 SANDBOX_NAME='paste-sandbox-name-here'
-kubectl exec -n ai-pipeline deploy/github-actions-runner -- openshell logs "$SANDBOX_NAME" --tail
+kubectl exec -n ai-pipeline statefulset/github-actions-runner -- openshell logs "$SANDBOX_NAME" --tail
 ```
 
 You can also inspect Kubernetes events and the gateway/controller pods:

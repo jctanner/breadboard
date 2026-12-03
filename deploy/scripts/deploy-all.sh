@@ -228,8 +228,8 @@ kubectl wait --for=condition=Available --timeout=300s \
   deployment/markovd -n ai-pipeline || true
 kubectl wait --for=condition=Available --timeout=300s \
   deployment/markovd-postgres -n ai-pipeline || true
-kubectl wait --for=condition=Available --timeout=300s \
-  deployment/github-actions-runner -n ai-pipeline || true
+kubectl rollout status --timeout=300s \
+  statefulset/github-actions-runner -n ai-pipeline || true
 kubectl wait --for=condition=Available --timeout=300s \
   deployment/org-pulse-backend -n ai-pipeline || true
 kubectl wait --for=condition=Available --timeout=300s \

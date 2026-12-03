@@ -45,7 +45,7 @@ NAMESPACE="${CONFORMANCE_NAMESPACE:-ai-pipeline}"
 # The agent runner is the one deployment with the OpenShell CLI and a route
 # to the gateway. The config runner it used to fall back to was retired
 # with the org-mode config repository (runner consolidation plan, phase 3).
-RUNNER_DEPLOYMENTS="${CONFORMANCE_RUNNERS:-github-actions-runner}"
+RUNNER_DEPLOYMENTS="${CONFORMANCE_RUNNERS:-statefulset/github-actions-runner}"
 
 note() { echo "==> $*"; }
 
@@ -73,8 +73,8 @@ runner_exec() {
   # Run a command on the first available runner deployment.
   local dep
   for dep in ${RUNNER_DEPLOYMENTS}; do
-    if kubectl get "deploy/${dep}" -n "${NAMESPACE}" >/dev/null 2>&1; then
-      kubectl exec -n "${NAMESPACE}" "deploy/${dep}" -- "$@" 2>/dev/null && return 0
+    if kubectl get "${dep}" -n "${NAMESPACE}" >/dev/null 2>&1; then
+      kubectl exec -n "${NAMESPACE}" "${dep}" -- "$@" 2>/dev/null && return 0
     fi
   done
   return 1
@@ -144,12 +144,11 @@ fi
 # Keyed by profile id in os.TempDir() on the runner. Without clearing it, the
 # next run takes the fast path and skips the import regardless of the gateway.
 note "Clearing Fullsend's profile hash cache on the runners"
-for dep in ${RUNNER_DEPLOYMENTS}; do
-  if kubectl get "deploy/${dep}" -n "${NAMESPACE}" >/dev/null 2>&1; then
-    kubectl exec -n "${NAMESPACE}" "deploy/${dep}" -- \
-      sh -c 'rm -f /tmp/fullsend-profile-*.sha256 /tmp/fullsend-profile-*.lock' 2>/dev/null || true
-    note "  cleared on ${dep}"
-  fi
+# The cache is per pod, so every agent runner pod, not one per workload.
+for pod in $(kubectl get pods -n "${NAMESPACE}" -l "${CONFORMANCE_RUNNER_SELECTOR:-app=github-actions-runner}" -o name 2>/dev/null); do
+  kubectl exec -n "${NAMESPACE}" "${pod}" -- \
+    sh -c 'rm -f /tmp/fullsend-profile-*.sha256 /tmp/fullsend-profile-*.lock' 2>/dev/null || true
+  note "  cleared on ${pod}"
 done
 
 # --- 4. Forge baseline ----------------------------------------------------

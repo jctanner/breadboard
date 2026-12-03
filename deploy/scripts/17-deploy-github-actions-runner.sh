@@ -32,12 +32,12 @@ echo "==> Deploying GitHub emulator Actions runners"
 # left to a manual step, because a policy that only exists on the cluster it
 # was typed into regresses on the next deploy-all and nothing reports it.
 "${SCRIPT_DIR}/apply-domain-manifests.sh" "${PROJECT_ROOT}/deploy/k8s/27-fullsend-runner-egress.yaml"
-kubectl -n ai-pipeline rollout restart deployment/github-actions-runner
+kubectl -n ai-pipeline rollout restart statefulset/github-actions-runner
 kubectl -n ai-pipeline rollout restart deployment/github-actions-site-runner
-kubectl -n ai-pipeline rollout status deployment/github-actions-runner --timeout=180s
+kubectl -n ai-pipeline rollout status statefulset/github-actions-runner --timeout=180s
 kubectl -n ai-pipeline rollout status deployment/github-actions-site-runner --timeout=180s
 
 echo "==> Runner status"
-kubectl -n ai-pipeline get deployment/github-actions-runner
+kubectl -n ai-pipeline get statefulset/github-actions-runner
 kubectl -n ai-pipeline get deployment/github-actions-site-runner
 kubectl -n ai-pipeline get pods -l 'breadboard.dev/role in (fullsend,fullsend-router)' -o wide

@@ -54,7 +54,9 @@ WORKFLOW_NAME="${CONFORMANCE_WORKFLOW:-fullsend}"
 EXPECT_AUTHOR="${CONFORMANCE_BOT:-fullsend-triage[bot]}"
 # Which runner must have served the triage job. While old repo-scoped
 # registrations still advertise `fullsend`, a green run proves nothing about
-# the runner under test unless the evidence names it.
+# the runner under test unless the evidence names it. The agent runners are
+# fullsend-agent-runner and fullsend-agent-runner-N (one per StatefulSet
+# pod); any of them is the runner under test.
 EXPECT_RUNNER="${CONFORMANCE_RUNNER:-fullsend-agent-runner}"
 TIMEOUT_SECONDS="${CONFORMANCE_TIMEOUT:-900}"
 
@@ -94,12 +96,12 @@ api() { curl -sk -H "${AUTH}" "$@"; }
 # Required, not optional: if the agent runner deployment is missing, the
 # staleness check below would silently become a no-op while this script
 # stayed green. A conformance run without it proves nothing.
-kubectl get deploy/github-actions-runner -n ai-pipeline >/dev/null 2>&1 \
-  || fail "deployment github-actions-runner is absent; the provider-profile check cannot run"
+kubectl get statefulset/github-actions-runner -n ai-pipeline >/dev/null 2>&1 \
+  || fail "statefulset github-actions-runner is absent; the provider-profile check cannot run"
 if true; then
   note "Checking installed provider profiles against the mirrored source"
   for PROFILE in fullsend-vertex-ai fullsend-github-ro fullsend-github-code; do
-    INSTALLED="$(kubectl exec -n ai-pipeline deploy/github-actions-runner -- \
+    INSTALLED="$(kubectl exec -n ai-pipeline statefulset/github-actions-runner -- \
       openshell provider profile export "${PROFILE}" 2>/dev/null || true)"
     # -f: a 404 must read as absent, not as a profile made of its JSON body.
     # From v0.52.0 fullsend-vertex-ai and fullsend-github-ro ship inside the
@@ -382,7 +384,7 @@ fi
 # Each of these failed silently at least once during this work.
 note "Checking what the run actually produced"
 python3 - "${EVIDENCE}" "${CONCLUSION}" "${EXPECT_AUTHOR}" "${EXPECT_RUNNER}" <<'PY'
-import json, sys, pathlib
+import json, re, sys, pathlib
 evidence, conclusion, expect_author, expect_runner = sys.argv[1:5]
 E = pathlib.Path(evidence)
 problems = []
@@ -391,7 +393,7 @@ if conclusion != "success":
     problems.append(f"run conclusion is {conclusion!r}, not 'success'")
 
 runner = json.loads((E / "summary.json").read_text()).get("runner_name")
-if runner != expect_runner:
+if not re.fullmatch(re.escape(expect_runner) + r"(-[0-9]+)?", runner or ""):
     problems.append(f"the triage job ran on {runner!r}, expected {expect_runner!r} "
                     "(set CONFORMANCE_RUNNER if that is intended)")
 

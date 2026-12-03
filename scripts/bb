@@ -330,7 +330,7 @@ def runner_openshell_cmd(args: List[str]) -> Tuple[int, str]:
         "-n",
         "ai-pipeline",
         "exec",
-        "deploy/github-actions-runner",
+        "statefulset/github-actions-runner",
         "--",
         "openshell",
     ] + args

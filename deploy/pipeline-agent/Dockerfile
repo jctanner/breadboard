@@ -113,17 +113,23 @@ RUN uv sync --frozen || uv sync
 # Install agentic-ci from its source repository.
 ARG AGENTIC_CI_REPO=https://github.com/opendatahub-io/agentic-ci.git
 ARG AGENTIC_CI_REF=main
-RUN uv pip install "git+${AGENTIC_CI_REPO}@${AGENTIC_CI_REF}"
+RUN uv pip install "git+${AGENTIC_CI_REPO}@${AGENTIC_CI_REF}" "anthropic==0.84.0" "truststore==0.10.4"
+COPY --chown=pipelineagent:pipelineagent checkouts/openshell/python/ /opt/openshell/python/
+COPY --chown=pipelineagent:pipelineagent checkouts/openshell/proto/ /opt/openshell/proto/
+COPY --chown=pipelineagent:pipelineagent checkouts/openshell/tasks/scripts/generate_python_proto.py /opt/openshell/tasks/scripts/generate_python_proto.py
+RUN cd /opt/openshell && /app/.venv/bin/python /opt/openshell/tasks/scripts/generate_python_proto.py
 
 # Copy only necessary application files
 COPY --chown=pipelineagent:pipelineagent main.py ./
 COPY --chown=pipelineagent:pipelineagent src/ ./src/
 COPY --chown=pipelineagent:pipelineagent scripts/ ./scripts/
+COPY --chmod=0755 scripts/breadboard-strat-adapter /usr/local/bin/breadboard-strat-adapter
+COPY --chmod=0755 scripts/breadboard-strat-sandbox /usr/local/bin/breadboard-strat-sandbox
 COPY --chown=pipelineagent:pipelineagent .claude/ ./.claude/
 COPY --chown=pipelineagent:pipelineagent var/ ./var/
 
 # Set up Python path to find installed packages
-ENV PYTHONPATH=/app
+ENV PYTHONPATH=/app:/opt/openshell/python
 ENV PATH="/app/.venv/bin:${PATH}"
 
 # Default command (will be overridden by K8s Job spec)

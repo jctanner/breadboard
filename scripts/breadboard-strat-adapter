@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /app/.venv/bin/python -m src.dashboard.strat_adapter "$@"

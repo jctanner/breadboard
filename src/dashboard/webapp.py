@@ -7,12 +7,12 @@ import shutil
 import stat
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
 import urllib3
-from flask import Flask, render_template, jsonify, abort, redirect, Response, request
+from flask import Flask, render_template, jsonify, abort, redirect, Response, request, url_for
 from jinja2 import FileSystemLoader
 from urllib3.exceptions import InsecureRequestWarning
 
@@ -684,9 +684,357 @@ def create_app() -> Flask:
             openshell_available=OPEN_SHELL_AVAILABLE, skills=list_skills()
         )
 
+    def eval_profile_config(key="strat"):
+        import re
+        from src.dashboard.eval_profiles import get_profile
+        from src.dashboard.strat_comparison import select_cases, validate_spec
+
+        try:
+            recipe = get_profile(key)
+            prefix = f"BREADBOARD_{key.upper()}"
+            image = os.getenv(f"{prefix}_ADAPTER_IMAGE", os.getenv("BREADBOARD_STRAT_ADAPTER_IMAGE", ""))
+            secret = os.getenv(f"{prefix}_RELAY_SECRET", "")
+            if not re.fullmatch(r"[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}", image) or not secret:
+                return None
+            profile = json.loads(os.getenv(f"{prefix}_PROFILE", "{}"))
+            if key == "standalone":
+                from src.dashboard.strat_comparison import CUSTOM_CASE_ID
+
+                return image, secret, {"profile": key, "config": recipe.config,
+                    "cases": [CUSTOM_CASE_ID], "skill_model": profile["skill_model"],
+                    "judge_model": profile["judge_model"]}
+            keys = (*recipe.pins, "config", "skill_model", "subagent_model", "judge_model", "cases")
+            catalog = profile.get("case_catalog")
+            profile = {field: profile[field] for field in keys}
+            if catalog is not None:
+                profile["case_catalog"] = catalog
+            select_cases(profile)
+            if key != "strat":
+                profile["profile"] = key
+            validate_spec({**profile, "base": "a" * 40, "candidate": "b" * 40})
+        except (ValueError, TypeError, KeyError):
+            return None
+        return image, secret, profile
+
+    def strat_artifact_root():
+        return Path(app.config.get("STRAT_ARTIFACT_ROOT", "/app/artifacts/strat-comparisons"))
+
+    def load_eval_report(run_id):
+        from src.dashboard.strat_comparison import RUN_ID
+
+        if not RUN_ID.fullmatch(run_id):
+            abort(404)
+        try:
+            return json.loads((strat_artifact_root() / run_id / "comparison.json").read_text())
+        except FileNotFoundError:
+            abort(404)
+
+    def recent_eval_comparisons():
+        from src.dashboard.eval_profiles import get_profile
+        from src.dashboard.strat_comparison import RUN_ID
+
+        rows = []
+        for path in strat_artifact_root().glob("strat-*/comparison.json"):
+            try:
+                run_id = path.parent.name
+                if not RUN_ID.fullmatch(run_id):
+                    continue
+                report = json.loads(path.read_text())
+                spec = report["spec"]
+                profile = get_profile(spec.get("profile", "strat")).label
+                rows.append({
+                    "id": run_id, "profile": profile, "drafts": spec.get("mode") == "drafts",
+                    "pr": spec.get("pr"), "count": len(spec["cases"]),
+                    "stage": report["stage"], "verdict": report.get("verdict"),
+                    "updated": datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat(timespec="seconds"),
+                })
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+        return sorted(rows, key=lambda row: row["updated"], reverse=True)
+
     @app.route("/evals")
     def evals():
-        return render_template("evals.html", k8s_available=K8S_AVAILABLE)
+        from src.dashboard.eval_profiles import PROFILES
+        from src.dashboard.strat_comparison import RUN_ID
+
+        selected = request.args.get("profile", "strat")
+        if selected not in PROFILES:
+            selected = "strat"
+        reports = sorted(
+            (path.name for path in strat_artifact_root().glob("strat-*")
+             if RUN_ID.fullmatch(path.name) and (path / "comparison.json").is_file()),
+            key=lambda name: (strat_artifact_root() / name).stat().st_mtime, reverse=True,
+        )[:20]
+        mode = request.args.get("mode", "pr")
+        configured = eval_profile_config("standalone" if mode == "drafts" else selected)
+        from src.dashboard.strat_comparison import select_cases
+
+        profile = configured[2] if configured and K8S_AVAILABLE else None
+        selected_cases = profile["cases"] if profile else []
+        case_notice = ""
+        if profile and "case" in request.args:
+            try:
+                selected_cases = select_cases(profile, request.args.getlist("case"))["cases"]
+            except ValueError:
+                selected_cases = []
+                case_notice = "The previous selection no longer matches this catalog. Choose cases again."
+        return render_template("evals.html", k8s_available=K8S_AVAILABLE,
+                               strat_available=bool(configured), strat_reports=reports,
+                               eval_profiles=PROFILES, selected_profile=selected,
+                               draft_profile=profile, selected_cases=selected_cases,
+                               initial_pr=request.args.get("pr", ""), case_notice=case_notice,
+                               draft_case_mode="suite" if request.args.get("case") else "custom",
+                               comparison_runs=recent_eval_comparisons() if mode == "runs" else [])
+
+    def resolve_eval_pr(pr, key):
+        from urllib.request import urlopen
+        from src.dashboard.eval_profiles import get_profile
+
+        repository = get_profile(key).repository
+        with urlopen(f"https://api.github.com/repos/{repository}/pulls/{pr}",
+                     timeout=8) as response:
+            data = json.load(response)
+        return {"base": data["base"]["sha"], "candidate": data["head"]["sha"]}
+
+    @app.get("/api/evals/strat/preview")
+    def strat_preview():
+        import re
+        from urllib.error import URLError
+        from src.dashboard.strat_comparison import select_cases, validate_spec
+
+        key = request.args.get("profile", "strat")
+        configured = eval_profile_config(key) if key != "standalone" else None
+        if not configured:
+            return jsonify(error="The selected comparison profile is not configured"), 503
+        pr = request.args.get("pr", "")
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", pr):
+            return jsonify(error="Enter a PR number for the selected profile"), 400
+        try:
+            profile = select_cases(configured[2], request.args.getlist("case") if "case" in request.args else None)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        try:
+            spec = validate_spec({**profile, "pr": int(pr), **resolve_eval_pr(pr, key)})
+        except (URLError, TimeoutError, KeyError, ValueError):
+            return jsonify(error="Could not resolve a distinct base and candidate from GitHub"), 502
+        return jsonify(spec)
+
+    def queue_strat(spec, image, secret, drafts=None, custom=None):
+        import secrets
+        from src.dashboard.strat_comparison import publish
+
+        run_id = "strat-" + secrets.token_hex(8)
+        output = strat_artifact_root() / run_id
+        try:
+            output.mkdir(parents=True, exist_ok=False)
+            publish(output / "comparison.json", {"stage": "queued", "spec": spec})
+            args = {"drafts": drafts} if drafts is not None else {}
+            if custom is not None:
+                args["custom"] = custom
+            get_orchestrator().submit_strat_comparison(run_id, spec, image, secret, **args)
+        except Exception:
+            # API exception text can echo the Job's input. Do not log it.
+            app.logger.error("Could not submit strat comparison %s", run_id)
+            if output.is_dir():
+                publish(output / "comparison.json", {"stage": "submission failed", "spec": spec})
+            return jsonify(error="Could not submit comparison", id=run_id), 503
+        return jsonify(id=run_id), 202
+
+    @app.post("/api/evals/strat/drafts")
+    def submit_strat_drafts():
+        from src.dashboard.strat_comparison import (
+            CUSTOM_CASE_ID, custom_case_info, custom_case_payload, draft_digest, draft_payload,
+            select_cases, validate_spec,
+        )
+
+        key = request.args.get("profile", "strat")
+        configured = eval_profile_config(key)
+        if not K8S_AVAILABLE or not configured:
+            return jsonify(error="The selected comparison profile is not configured"), 503
+        image, secret, profile = configured
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error="Expected two skill drafts"), 400
+        if data.get("profile") != profile:
+            return jsonify(error="Profile changed. Reload the Evals tab and preview again."), 409
+        drafts = data.get("drafts")
+        custom = None
+        try:
+            digests = {arm: draft_digest(body) for arm, body in draft_payload(drafts).items()}
+            if data.get("custom_case") is not None:
+                if data.get("cases") is not None:
+                    raise ValueError("Choose a custom case or existing cases, not both")
+                custom = custom_case_payload(data["custom_case"])
+                selected = {key: value for key, value in profile.items() if key != "case_catalog"}
+                selected.update(cases=[CUSTOM_CASE_ID], custom_case=custom_case_info(custom))
+            else:
+                selected = select_cases(profile, data.get("cases"))
+            revisions = {} if key == "standalone" else dict.fromkeys(("base", "candidate"), profile["definition"])
+            spec = validate_spec({**selected, **revisions, "mode": "drafts", "draft_sha256": digests})
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        return queue_strat(spec, image, secret, drafts, custom)
+
+    @app.post("/api/evals/strat")
+    def submit_strat_comparison():
+        from urllib.error import URLError
+        from src.dashboard.strat_comparison import select_cases, validate_spec
+
+        key = request.args.get("profile", "strat")
+        configured = eval_profile_config(key) if key != "standalone" else None
+        if not K8S_AVAILABLE or not configured:
+            return jsonify(error="The selected comparison profile is not configured"), 503
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error="Expected a comparison spec"), 400
+        image, secret, profile = configured
+        try:
+            profile = select_cases(profile, data.get("cases"))
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        # Require the displayed profile and selected cases to match current operator settings.
+        if any(data.get(key) != value for key, value in profile.items()):
+            return jsonify(error="Profile changed. Preview the comparison again."), 409
+        pr = data.get("pr")
+        if type(pr) is not int or not 1 <= pr <= 999999999:
+            return jsonify(error="Invalid PR number"), 400
+        try:
+            spec = validate_spec({**profile, "pr": pr, "base": data.get("base"),
+                                  "candidate": data.get("candidate")})
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        try:
+            current = resolve_eval_pr(pr, key)
+        except (URLError, TimeoutError, KeyError, ValueError):
+            return jsonify(error="Could not recheck PR revisions"), 502
+        if any(spec[key] != value for key, value in current.items()):
+            return jsonify(error="PR moved. Preview the comparison again."), 409
+        return queue_strat(spec, image, secret)
+
+    @app.post("/api/evals/comparisons/<run_id>/rerun")
+    def rerun_comparison(run_id):
+        from src.dashboard.strat_comparison import (
+            custom_case_info, draft_digest, draft_payload, select_cases, validate_spec,
+        )
+
+        if request.get_json(silent=True) != {"confirmed": True}:
+            return jsonify(error="Confirm paid inference before repeating a comparison"), 400
+        report = load_eval_report(run_id)
+        spec = report["spec"]
+        configured = eval_profile_config(spec.get("profile", "strat"))
+        if not K8S_AVAILABLE or not configured:
+            return jsonify(error="The original comparison profile is not configured"), 503
+        image, secret, profile = configured
+        orch = get_orchestrator()
+        if report["stage"] not in ("finished", "submission failed"):
+            status = orch.get_job_status(run_id)
+            if str(status.get("status", "")).lower() not in ("failed", "completed"):
+                return jsonify(error="Wait until the original run finishes before repeating it"), 409
+
+        drafts = custom = None
+        try:
+            validate_spec(spec)
+            if "custom_case" in spec:
+                expected = {key: value for key, value in profile.items() if key not in ("case_catalog", "cases")}
+            else:
+                expected = select_cases(profile, spec["cases"])
+                # Catalog size is report context, not an execution input.
+                expected.pop("catalog_size", None)
+            if any(spec.get(key) != value for key, value in expected.items()):
+                raise ValueError("Profile changed")
+        except (ValueError, KeyError):
+            return jsonify(error="The original profile or case pins changed. Start a new comparison."), 409
+        if spec.get("mode") == "drafts":
+            try:
+                drafts, custom = orch.strat_rerun_inputs(run_id, spec)
+                if {arm: draft_digest(body) for arm, body in draft_payload(drafts).items()} != spec["draft_sha256"]:
+                    raise ValueError("Original draft digests do not match")
+                if "custom_case" in spec and custom_case_info(custom) != spec["custom_case"]:
+                    raise ValueError("Original case digest does not match")
+            except Exception:
+                return jsonify(error="The original draft inputs are no longer available. Paste them again."), 410
+        return queue_strat(spec, image, secret, drafts, custom)
+
+    def eval_report_status(run_id, report):
+        if K8S_AVAILABLE and report["stage"] in ("queued", "running base", "running candidate"):
+            try:
+                status = get_orchestrator().get_job_status(run_id)
+                if str(status.get("status", "")).lower() in ("failed", "completed"):
+                    report = {**report, "stage": "job ended without a report", "verdict": "incomplete"}
+            except Exception:
+                app.logger.debug("Could not read comparison job status", exc_info=True)
+        return report
+
+    @app.get("/api/evals/comparisons/<run_id>/progress")
+    def eval_comparison_progress(run_id):
+        from src.dashboard.eval_progress import read_events
+
+        report = eval_report_status(run_id, load_eval_report(run_id))
+        events = read_events(strat_artifact_root() / run_id / "progress.jsonl")
+        stage = report["stage"]
+        terminal = stage in ("finished", "submission failed", "job ended without a report")
+        if not events:
+            # Old jobs cannot emit structured events. Never expose raw pod
+            # logs here, since those can contain drafts or model responses.
+            message = {
+                "queued": "Waiting for the comparison worker",
+                "running base": "A · Baseline is running",
+                "running candidate": "B · Candidate is running",
+                "finished": ("Comparison finished without complete measurements"
+                             if report.get("verdict") == "incomplete" else "Comparison report saved"),
+                "submission failed": "The comparison could not be submitted",
+                "job ended without a report": "The job ended without a report",
+            }.get(stage, "Waiting for progress")
+            events = [{"at": None, "message": message}]
+        response = jsonify(stage=stage, terminal=terminal, events=events)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def comparison_relay_telemetry(run_id, report):
+        from src.dashboard.eval_relay import read_telemetry
+
+        if not report.get("relay_tagged"):
+            return {"status": "untagged"}
+        if not K8S_AVAILABLE:
+            return {"status": "unavailable"}
+        try:
+            data = read_telemetry(get_orchestrator().eval_relay_reader(), run_id,
+                                  report["spec"].get("profile", "strat"))
+            return {**data, "status": "available" if data["correlated"] else "waiting"}
+        except Exception:
+            # Keep upstream details and credentials out of dashboard errors.
+            return {"status": "unavailable"}
+
+    @app.get("/api/evals/comparisons/<run_id>/relay")
+    def eval_comparison_relay(run_id):
+        report = load_eval_report(run_id)
+        response = jsonify(comparison_relay_telemetry(run_id, report))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/evals/strat/<run_id>")
+    def strat_comparison_report(run_id):
+        report = eval_report_status(run_id, load_eval_report(run_id))
+        if request.args.get("download") == "1":
+            response = jsonify({**report, "relay": comparison_relay_telemetry(run_id, report)})
+            response.headers["Content-Disposition"] = f'attachment; filename="{run_id}.json"'
+            return response
+        from src.dashboard.eval_profiles import get_profile
+
+        profile_key = report["spec"].get("profile", "strat")
+        from urllib.parse import urlencode
+
+        is_draft = report["spec"].get("mode") == "drafts"
+        repeat_mode = ("drafts" if profile_key == "standalone" else "repo-drafts") if is_draft else "pr"
+        repeat = {"profile": profile_key, "mode": repeat_mode, "case": report["spec"]["cases"]}
+        if report["spec"].get("custom_case"):
+            repeat.pop("case")
+        if not is_draft:
+            repeat["pr"] = report["spec"]["pr"]
+        return render_template("strat_comparison.html", report=report, run_id=run_id,
+                               repeat_url=url_for("evals") + "?" + urlencode(repeat, doseq=True),
+                               repeat_mode=repeat_mode,
+                               profile_name=get_profile(profile_key).label, profile_key=profile_key)
 
     @app.route("/files")
     def files():
@@ -1442,6 +1790,7 @@ def create_app() -> Flask:
                     "context_ref": annotations.get("context_ref", "main"),
                     "context_mode": annotations.get("context_mode", "files"),
                     "baseline": annotations.get("baseline", ""),
+                    "run_id": annotations.get("run_id", ""),
                     "eval_harness": annotations.get("eval_harness", ""),
                     "status": job_status,
                     "created": job.metadata.creation_timestamp.isoformat() if job.metadata.creation_timestamp else None,

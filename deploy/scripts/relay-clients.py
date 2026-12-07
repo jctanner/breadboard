@@ -44,6 +44,9 @@ MIN_REMAINING_MS = 7 * 24 * 3600 * 1000
 PROJECTS = {
     "breadboard": "Breadboard services",
     "observatory": "Observatory",
+    "strat-evals": "Strat Creator evaluations",
+    "draft-evals": "Standalone skill draft evaluations",
+    "epic-evals": "Epic Creator evaluations",
 }
 
 # Secret -> the relay client whose key it holds. `restart` names Deployments
@@ -66,6 +69,23 @@ CLIENTS = {
     "breadboard-host-relay-key": {
         "project": "breadboard", "client_id": "breadboard-host", "kind": "maas",
         "name": "Breadboard host CLI", "labels": {"app.kubernetes.io/part-of": "breadboard"},
+        "restart": [],
+    },
+    # Strat comparisons use a dedicated, project-scoped Messages key.
+    "strat-evals-relay": {
+        "project": "strat-evals", "client_id": "strat-evals", "kind": "maas",
+        "name": "Strat Creator evaluations", "labels": {"app": "strat-comparison"},
+        "restart": [],
+    },
+    "draft-evals-relay": {
+        "project": "draft-evals", "client_id": "draft-evals", "kind": "maas",
+        "name": "Standalone skill draft evaluations",
+        "labels": {"app": "draft-comparison"}, "restart": [],
+    },
+    # Epic comparisons are tracked separately from Strat.
+    "epic-evals-relay": {
+        "project": "epic-evals", "client_id": "epic-evals", "kind": "maas",
+        "name": "Epic Creator evaluations", "labels": {"app": "epic-comparison"},
         "restart": [],
     },
     # Observatory's chat agent (Messages API).
@@ -285,6 +305,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command")
     seed = sub.add_parser("seed", help="create projects, keys and Secrets (default)")
+    seed.add_argument("--project", action="append", choices=sorted(PROJECTS),
+                      help="limit to these projects (default: all)")
     seed.add_argument("--rotate", action="store_true", help="issue new keys even if the current ones work")
     pick = sub.add_parser("assign", help="point Breadboard projects at an upstream account")
     pick.add_argument("upstream")
@@ -299,18 +321,24 @@ def main() -> int:
     with forwarded("model-relay-admin", 8081) as admin_url, forwarded("model-relay", 8080) as api_url:
         relay = Relay(admin_url, api_url, admin_data["admin-api-key"].strip())
         for _ in range(60):
-            if call("GET", f"{admin_url}/healthz", {})[0] == 200:
+            if call("GET", f"{api_url}/health", {})[0] == 200:
                 break
             time.sleep(2)
+        else:
+            raise SystemExit("Model Relay did not become healthy")
         if options.command == "assign":
             assign(relay, options.upstream, options.project or list(PROJECTS))
         elif options.command == "status":
             status(relay)
         else:
+            selected = set(getattr(options, "project", None) or PROJECTS)
             for project, display in PROJECTS.items():
-                ensure_project(relay, project, display)
+                if project in selected:
+                    ensure_project(relay, project, display)
             changed: set[str] = set()
             for name, spec in CLIENTS.items():
+                if spec["project"] not in selected:
+                    continue
                 if ensure_client(relay, name, spec, getattr(options, "rotate", False)):
                     changed.update(spec["restart"])
             restart(changed)

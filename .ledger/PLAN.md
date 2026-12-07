@@ -21,6 +21,9 @@
 
 ## Current milestone
 
+- [CC-172: Strat Creator A/B on testbox](tasks/current/cc172-strat-eval-comparison.md):
+  Breadboard comparison path fixture-tested; production adapter handoff remains.
+
 - [CC-144: narrated demo, Breadboard as a local dev stack for Fullsend](plans/cc144-fullsend-devstack-demo-plan.md):
   closed 2026-12-03. Scripts, narration text and the envguard fixture are in
   `var/demos/fullsend-devstack/`; the recorded takes stay in

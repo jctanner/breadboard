@@ -1,0 +1,31 @@
+{% macro case_picker(profile, chosen) %}
+{% if profile %}
+{% set catalog = profile.case_catalog|default(profile.cases) %}
+<fieldset class="my-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3" data-case-picker>
+  <legend class="font-medium px-1">Test cases</legend>
+  <div class="eval-actions mb-2">
+    <button type="button" class="eval-btn eval-btn-secondary eval-btn-small" data-case-action="smoke">Recommended smoke case</button>
+    <button type="button" class="eval-btn eval-btn-secondary eval-btn-small" data-case-action="all">Select all {{ catalog|length }}</button>
+    <button type="button" class="eval-btn eval-btn-secondary eval-btn-small" data-case-action="none">Clear selection</button>
+  </div>
+  <p class="text-sm mb-2" role="status" data-case-summary>{{ chosen|length }} per version · {{ chosen|length * 2 }} case executions before judging.</p>
+  <details>
+    <summary class="text-sm font-medium">Choose individual cases</summary>
+    <label for="eval-case-search" class="block text-sm mt-2">Find a case</label>
+    <input id="eval-case-search" type="search" data-case-filter class="rounded border p-1 text-sm dark:bg-gray-800">
+    <div class="max-h-52 overflow-auto mt-2">
+      {% for case in catalog %}
+      <label class="flex items-baseline gap-2 text-sm my-1" data-case-option>
+        <input type="checkbox" name="case" value="{{ case }}" {% if case in chosen %}checked{% endif %}
+               {% if case == profile.cases[0] %}data-case-smoke{% endif %}>
+        {% set parts = case.split('-', 2) %}
+        <span>{{ (parts[2] if parts|length == 3 else case)|replace('-', ' ')|capitalize }}
+          <small class="text-gray-500 break-all"> ({{ case }})</small></span>
+      </label>
+      {% endfor %}
+    </div>
+  </details>
+  <p class="text-xs text-gray-600 dark:text-gray-400 mt-2">Preview is free. No cost or runtime estimate is available. More cases mean more paid work.</p>
+</fieldset>
+{% endif %}
+{% endmacro %}

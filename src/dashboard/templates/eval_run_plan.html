@@ -1,0 +1,49 @@
+{% macro run_plan(recipe, profile) %}
+<div class="mt-4 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+  <h3 class="font-semibold mb-2">What stays fixed</h3>
+  <p class="text-sm mb-3">Both arms use the same pinned eval definition, case inputs, harness and model settings.</p>
+  {% if profile %}
+  {% if profile.judge_model == profile.skill_model %}
+  <p class="text-sm mb-2">The judge and execution use the same model.</p>
+  {% endif %}
+  <details class="text-sm">
+    <summary class="font-medium">Models and runtime</summary>
+    <dl class="grid gap-3 sm:grid-cols-2 mt-2">
+      <div><dt class="font-medium">Execution model</dt><dd><code>{{ profile.skill_model }}</code></dd></div>
+      <div><dt class="font-medium">Subagent model</dt><dd><code>{{ profile.subagent_model }}</code></dd></div>
+      <div><dt class="font-medium">Judge model</dt><dd><code>{{ profile.judge_model }}</code> for A and B</dd></div>
+      <div><dt class="font-medium">Runtime</dt><dd>Separate OpenShell sandboxes, with model calls through Model Relay</dd></div>
+    </dl>
+  </details>
+  {% endif %}
+  <details class="mt-3 text-sm">
+    <summary class="font-medium">Scores and gates</summary>
+    <p class="mt-1">Scores show how the result changed. Gates check whether each arm meets specific requirements.</p>
+    <div class="grid gap-3 sm:grid-cols-2 mt-2">
+      <div><p class="font-medium">Scores</p>
+        <ul class="list-disc pl-5">
+        {% for name, bounds in recipe.score_ranges.items() %}
+          <li>{{ name|replace('_score', '')|replace('_', ' ')|capitalize }} ({{ bounds[0] }}–{{ bounds[1] }}){% if name in recipe.optional %}, when applicable{% endif %}</li>
+        {% endfor %}
+        </ul>
+      </div>
+      <div><p class="font-medium">Gates</p>
+        <ul class="list-disc pl-5">
+        {% for name in recipe.gates %}
+          <li>{{ name|replace('_', ' ')|capitalize }}{% if name in recipe.optional %}, when applicable{% endif %}</li>
+        {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </details>
+  {% if profile %}
+  <details class="mt-3 text-sm">
+    <summary class="font-medium">Pinned inputs</summary>
+    <dl class="grid gap-2 sm:grid-cols-2 mt-2">
+      <div><dt class="font-medium">Eval config</dt><dd><a class="underline break-all" href="https://github.com/{{ recipe.repository }}/blob/{{ profile.definition }}/{{ profile.config }}">{{ profile.config }}</a></dd></div>
+      {% for pin in recipe.pins %}<div><dt class="font-medium">{{ pin|capitalize }}</dt><dd><code class="break-all">{{ profile[pin] }}</code></dd></div>{% endfor %}
+    </dl>
+  </details>
+  {% endif %}
+</div>
+{% endmacro %}

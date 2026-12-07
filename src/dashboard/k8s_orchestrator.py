@@ -843,6 +843,113 @@ fi
             body=job,
         )
 
+    def eval_relay_reader(self):
+        """Build a dashboard-only reader. Never pass the admin key to an eval pod."""
+        import base64
+        import requests
+
+        secret = self.core_v1.read_namespaced_secret("model-relay-admin", self.namespace)
+        key = base64.b64decode(secret.data["admin-api-key"], validate=True).decode().strip()
+        if not key:
+            raise ValueError("Relay read credential unavailable")
+        base = "http://model-relay-admin.ai-pipeline.svc.cluster.local:8081"
+
+        def fetch(path):
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.get(base + path, headers={"Authorization": f"Bearer {key}"},
+                                       timeout=(2, 4), allow_redirects=False)
+                if response.status_code != 200:
+                    raise ValueError("Model Relay did not return telemetry")
+                return response.json()
+        return fetch
+
+    def strat_rerun_inputs(self, run_id, spec):
+        """Recover this comparison's inputs only while its original Job exists."""
+        import base64
+
+        job = self.batch_v1.read_namespaced_job(run_id, self.namespace)
+        if (job.metadata.labels or {}).get("app") != "strat-comparison":
+            raise ValueError("Original comparison job is not available")
+        container = next(c for c in job.spec.template.spec.containers if c.name == "comparison")
+        env = {entry.name: entry.value for entry in container.env}
+        if json.loads(env["BREADBOARD_STRAT_REQUEST"]) != spec:
+            raise ValueError("Original comparison inputs do not match the report")
+
+        def decode(name):
+            return base64.b64decode(env[name], validate=True).decode("utf-8")
+
+        drafts = {arm: decode(f"BREADBOARD_STRAT_DRAFT_{arm.upper()}") for arm in ("base", "candidate")}
+        custom = ({field: decode(f"BREADBOARD_EVAL_CASE_{field.upper()}")
+                   for field in ("task", "criteria")} if "custom_case" in spec else None)
+        return drafts, custom
+
+    def submit_strat_comparison(self, run_id, spec, image, relay_secret, drafts=None, custom=None):
+        """Launch an operator-provisioned strat adapter, without legacy job secrets."""
+        from src.dashboard.strat_comparison import RUN_ID, job_deadline, validate_spec
+
+        validate_spec(spec)
+        if not RUN_ID.fullmatch(run_id):
+            raise ValueError("Invalid comparison ID")
+        # Mount only this workload's PVC subdirectory, not the legacy job state.
+        path = f"strat-comparisons/{run_id}"
+        labels = {"app": "strat-comparison", "category": "eval"}
+        container = client.V1Container(
+            name="comparison", image=image, image_pull_policy="IfNotPresent",
+            command=["python3", "-m", "src.dashboard.strat_comparison",
+                     "/comparison", "/usr/local/bin/breadboard-strat-adapter"],
+            env=[
+                client.V1EnvVar(name="BREADBOARD_STRAT_REQUEST", value=json.dumps(spec)),
+                client.V1EnvVar(name="BREADBOARD_EVAL_RUN_ID", value=run_id),
+                client.V1EnvVar(name="BREADBOARD_STRAT_SANDBOX_IMAGE", value=image),
+                client.V1EnvVar(name="ANTHROPIC_BASE_URL",
+                                value="http://model-relay.ai-pipeline.svc.cluster.local:8080"),
+                client.V1EnvVar(name="ANTHROPIC_API_KEY", value_from=client.V1EnvVarSource(
+                    secret_key_ref=client.V1SecretKeySelector(name=relay_secret, key="api-key"))),
+            ],
+            volume_mounts=[client.V1VolumeMount(
+                name="artifacts", mount_path="/comparison", sub_path=path)],
+            security_context=client.V1SecurityContext(
+                allow_privilege_escalation=False, capabilities=client.V1Capabilities(drop=["ALL"])),
+        )
+        if drafts is not None:
+            import base64
+            from src.dashboard.strat_comparison import draft_payload
+
+            for arm, body in draft_payload(drafts).items():
+                container.env.append(client.V1EnvVar(
+                    name=f"BREADBOARD_STRAT_DRAFT_{arm.upper()}",
+                    value=base64.b64encode(body).decode("ascii")))
+        if custom is not None:
+            import base64
+            from src.dashboard.strat_comparison import custom_case_payload
+
+            for field, value in custom_case_payload(custom).items():
+                container.env.append(client.V1EnvVar(
+                    name=f"BREADBOARD_EVAL_CASE_{field.upper()}",
+                    value=base64.b64encode(value.encode("utf-8")).decode("ascii")))
+        job = client.V1Job(
+            metadata=client.V1ObjectMeta(name=run_id, labels=labels),
+            spec=client.V1JobSpec(
+                ttl_seconds_after_finished=86400, backoff_limit=0,
+                active_deadline_seconds=job_deadline(spec),
+                template=client.V1PodTemplateSpec(
+                    metadata=client.V1ObjectMeta(labels=labels),
+                    spec=client.V1PodSpec(
+                        automount_service_account_token=False, restart_policy="Never",
+                        security_context=client.V1PodSecurityContext(
+                            run_as_non_root=True, run_as_user=1000, fs_group=1000,
+                            seccomp_profile=client.V1SeccompProfile(type="RuntimeDefault")),
+                        containers=[container],
+                        volumes=[client.V1Volume(name="artifacts",
+                            persistent_volume_claim=client.V1PersistentVolumeClaimVolumeSource(
+                                claim_name="pipeline-artifacts"))],
+                    ),
+                ),
+            ),
+        )
+        return self.batch_v1.create_namespaced_job(namespace=self.namespace, body=job)
+
     def submit_eval_job(
         self,
         dataset_fqn: str,

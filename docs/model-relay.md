@@ -51,6 +51,8 @@ wiring, and `deploy-all.sh` runs it right after deploying the relay:
 | --- | --- | --- |
 | `gcp-credentials-relay` | `breadboard` / `breadboard-cluster` (exchange-only workload key) | Dashboard Kubernetes and OpenShell jobs (Claude Code and OpenCode in Vertex mode) |
 | `fullsend-model-relay-key` | `breadboard` / `fullsend-agents` (Messages key) | Fullsend repositories on the `inference.gateway` route; set on each onboarded repository |
+| `epic-evals-relay` | `epic-evals` / `epic-evals` (Messages key) | Epic Creator comparison jobs |
+| `strat-evals-relay` | `strat-evals` / `strat-evals` (Messages key) | Strat Creator comparison jobs |
 | `observatory-relay` | `observatory` / `observatory` (Messages key) | Observatory chat |
 
 The projects are created with explicit routing and **no upstream account**:

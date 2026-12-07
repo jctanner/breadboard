@@ -1,6 +1,12 @@
 {% extends "layout.html" %}
+{% from "eval_run_plan.html" import run_plan %}
+{% from "eval_cases.html" import case_picker %}
+{% set modes = [('pr', 'Compare a PR'), ('drafts', 'Compare Skill Drafts'), ('runs', 'Runs')] %}
+{% set requested_mode = request.args.get('mode', 'pr') %}
+{% set mode = requested_mode if requested_mode in ('pr', 'drafts', 'repo-drafts', 'runs', 'legacy') else 'pr' %}
 {% block title %}Evals{% endblock %}
 {% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/evals.css') }}">
 <style>
   .status-pending { color: #9ca3af; }
   .status-running { color: #3b82f6; font-weight: bold; }
@@ -37,8 +43,190 @@
   }
 </style>
 
-<h1 class="text-xl font-semibold text-gray-900 dark:text-white mb-6">Eval Harness Runs</h1>
+<div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+  <h1 class="text-xl font-semibold text-gray-900 dark:text-white">Does this change improve the skill?</h1>
+  <a class="underline text-sm" href="{{ url_for('evals', mode='legacy') }}" {% if mode == 'legacy' %}aria-current="page"{% endif %}>Past runs (old format)</a>
+</div>
+<p class="text-sm mb-3">{% if mode == 'drafts' %}Compare how two versions of the same instructions answer one task.{% else %}Pick a skill, choose what to compare, then review the test cases before running.{% endif %}</p>
+<nav aria-label="Eval modes" class="eval-tabs">
+  {% for key, label in modes %}
+  <a href="{{ url_for('evals', mode=key, profile=selected_profile) }}" class="eval-tab"
+     {% if mode == key or (mode == 'repo-drafts' and key == 'drafts') %}aria-current="page"{% endif %}>
+    {{ label }}
+  </a>
+  {% endfor %}
+</nav>
 
+{% if mode in ('pr', 'repo-drafts') %}
+<form method="get" action="{{ url_for('evals') }}" class="flex flex-wrap items-end gap-2 mb-4">
+  <input type="hidden" name="mode" value="{{ mode }}">
+  <div>
+    <label for="eval-profile" class="block text-sm font-medium mb-1">Skill to evaluate</label>
+    <select id="eval-profile" name="profile"
+            class="rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm">
+      {% for key, recipe in eval_profiles.items() %}
+      <option value="{{ key }}"{% if key == selected_profile %} selected{% endif %}>{{ recipe.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <noscript><button type="submit" class="eval-btn eval-btn-secondary">Apply skill selection</button></noscript>
+  <span id="eval-profile-warning" role="status" class="text-sm"></span>
+</form>
+<script defer src="{{ url_for('static', filename='js/eval_case_picker.js') }}"></script>
+{% set recipe = eval_profiles[selected_profile] %}
+{% if case_notice %}<p class="mb-3 text-sm" role="status">{{ case_notice }}</p>{% endif %}
+{% endif %}
+
+{% if mode == 'pr' %}
+
+<section class="rounded-xl border dark:border-gray-700 p-5 mb-6">
+  <h2 class="font-semibold mb-2">Compare {{ "an" if selected_profile == "epic" else "a" }} {{ recipe.label }} PR</h2>
+  {% if strat_available and k8s_available %}
+  <p class="text-sm mb-3"><code>{{ recipe.repository }}</code> · A runs the PR base. B runs the PR head. Changes to the PR's eval definition or judges are not used.</p>
+  <form id="strat-preview" data-profile="{{ selected_profile }}" data-repository="{{ recipe.repository }}">
+    <label for="strat-pr">PR number</label>
+    <input id="strat-pr" type="number" min="1" max="999999999" value="{{ initial_pr }}" required>
+    {{ case_picker(draft_profile, selected_cases) }}
+    <button type="submit" class="eval-btn eval-btn-secondary">Preview comparison</button>
+  </form>
+  <p id="strat-message" class="text-sm my-2" role="status"></p>
+  <div id="strat-spec" class="my-3 rounded-lg border border-gray-200 dark:border-gray-700 p-4" hidden>
+    <h3 class="font-semibold">What changes</h3>
+    <dl class="grid gap-2 sm:grid-cols-2 text-sm my-2">
+      <div><dt class="font-medium">A · Base commit</dt><dd><a id="strat-base-link" class="underline break-all"></a></dd></div>
+      <div><dt class="font-medium">B · Candidate commit</dt><dd><a id="strat-candidate-link" class="underline break-all"></a></dd></div>
+    </dl>
+    <a id="strat-diff-link" class="underline text-sm">See changes between these exact commits on GitHub</a>
+  </div>
+  {{ run_plan(recipe, draft_profile) }}
+  <script id="strat-pr-profile" type="application/json">{{ draft_profile|tojson }}</script>
+  <p id="strat-pr-cost" class="text-sm my-2" hidden>Preview is free. Running starts paid model execution and judging for both arms.</p>
+  <button id="strat-submit" type="button" class="eval-btn eval-btn-primary" hidden>Run both arms</button>
+  <script defer src="{{ url_for('static', filename='js/strat_comparison.js') }}"></script>
+  {% else %}
+  <p class="text-sm">{{ recipe.label }} comparisons are unavailable until a profile and Relay credential are configured.</p>
+  {% endif %}
+{% if strat_reports %}
+  <details class="mt-4">
+    <summary>Recent comparisons</summary>
+    <ul>
+      {% for id in strat_reports %}
+      <li><a class="underline" href="{{ url_for('strat_comparison_report', run_id=id) }}">{{ id }}</a></li>
+      {% endfor %}
+    </ul>
+  </details>
+{% endif %}
+</section>
+
+{% elif mode in ('drafts', 'repo-drafts') %}
+<section class="rounded-xl border dark:border-gray-700 p-5 mb-6">
+  <h2 class="font-semibold mb-2">Compare two skill drafts</h2>
+  {% if mode == 'drafts' %}
+  <p class="text-sm mb-2">Paste two versions of a skill and one task for both to try. This is a text-only comparison with no repository, tools, or preselected rubric.</p>
+  <p class="text-sm mb-3"><a class="underline" href="{{ url_for('evals', mode='repo-drafts', profile=selected_profile) }}">Compare drafts in an existing repository instead</a></p>
+  {% else %}
+  <p class="text-sm mb-3">Paste two complete versions of <code>{{ recipe.skill }}</code>. <a class="underline" href="{{ url_for('evals', mode='drafts') }}">Use standalone drafts instead</a>.</p>
+  {% endif %}
+  <form id="strat-draft-form" data-profile="{{ 'standalone' if mode == 'drafts' else selected_profile }}">
+    <div class="grid gap-3 md:grid-cols-2">
+      {% for arm, label in [('a', 'A (baseline)'), ('b', 'B (candidate)')] %}
+      <div>
+        <label class="block font-medium" for="strat-draft-{{ arm }}">Version {{ label }}</label>
+        <textarea class="w-full font-mono text-sm dark:bg-gray-800" id="strat-draft-{{ arm }}"
+                  rows="9" maxlength="64000" required></textarea>
+      </div>
+      {% endfor %}
+    </div>
+    <fieldset class="my-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+      <legend class="font-medium px-1">What should both drafts try?</legend>
+      {% if mode == 'repo-drafts' %}
+      <div class="flex flex-wrap gap-4 text-sm mb-3">
+        <label><input type="radio" name="draft-case-mode" value="custom" {% if draft_case_mode == 'custom' %}checked{% endif %}> Write a test case</label>
+        <label><input type="radio" name="draft-case-mode" value="suite" {% if draft_case_mode == 'suite' %}checked{% endif %}> Use existing cases</label>
+      </div>
+      {% endif %}
+      <div id="draft-custom-panel" {% if mode == 'repo-drafts' and draft_case_mode == 'suite' %}hidden{% endif %}>
+        <label for="draft-case-task" class="block text-sm font-medium">{{ 'Task or input' if mode == 'drafts' else ('Strategy to decompose' if selected_profile == 'epic' else 'RFE or problem statement') }}</label>
+        <textarea id="draft-case-task" class="w-full font-mono text-sm dark:bg-gray-800" rows="6" maxlength="32000"
+                  placeholder="{{ 'Paste the task both drafts should receive…' if mode == 'drafts' else ('Paste the strategy both drafts should decompose…' if selected_profile == 'epic' else 'Paste the request both drafts should refine…') }}"></textarea>
+        <label for="draft-case-criteria" class="block text-sm font-medium mt-2">What should a good result do? <span class="font-normal">(optional)</span></label>
+        <textarea id="draft-case-criteria" class="w-full text-sm dark:bg-gray-800" rows="3" maxlength="8000"
+                  placeholder="For example, preserve every P0 requirement."></textarea>
+        <p class="text-sm">The judge checks whether each answer completes the task{% if mode == 'repo-drafts' %} and applies the repository rubric{% endif %}. Optional criteria get a separate score and are not given to the drafts as instructions.</p>
+      </div>
+      {% if mode == 'repo-drafts' %}
+      <div id="draft-suite-panel" {% if draft_case_mode == 'custom' %}hidden{% endif %}>
+        <p class="text-sm">Use the pinned suite to look for regressions across known cases.</p>
+        {{ case_picker(draft_profile, selected_cases) }}
+      </div>
+      {% endif %}
+    </fieldset>
+    <button class="eval-btn eval-btn-secondary" type="submit">Preview comparison</button>
+  </form>
+  <p id="strat-draft-status" class="my-2 text-sm" role="status"></p>
+  <div id="strat-draft-preview" hidden>
+    <p id="draft-evidence" class="font-medium text-sm mb-3"></p>
+    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+      <h3 class="font-semibold">What changes</h3>
+      <p class="text-sm">{% if mode == 'drafts' %}Only the skill text changes. Both drafts receive the same task and are graded independently.{% else %}Only <code>{{ recipe.skill }}</code> is replaced.{% endif %} Draft A is the baseline and draft B is the candidate.</p>
+      <p id="strat-draft-change" class="text-sm my-2"></p>
+      <details class="text-sm">
+        <summary class="font-medium">Inspect changed lines</summary>
+        <p class="mt-1">This shows the span between the first and last difference, so some unchanged lines in the middle may appear on both sides.</p>
+        <div class="grid gap-3 md:grid-cols-2 mt-2">
+          <div><p class="font-medium">A · Baseline</p><pre id="strat-draft-diff-a" class="text-xs whitespace-pre-wrap break-words max-h-48 overflow-auto"></pre></div>
+          <div><p class="font-medium">B · Candidate</p><pre id="strat-draft-diff-b" class="text-xs whitespace-pre-wrap break-words max-h-48 overflow-auto"></pre></div>
+        </div>
+      </details>
+    </div>
+    {% if draft_profile %}
+    {% if mode == 'drafts' %}
+    <details class="mt-3 text-sm"><summary>Models and runtime</summary>
+      <p>Execution: <code>{{ draft_profile.skill_model }}</code> · Judge: <code>{{ draft_profile.judge_model }}</code></p>
+      <p>Separate OpenShell sandboxes. Model calls go through Model Relay. No tools or repository files.</p>
+    </details>
+    {% else %}{{ run_plan(recipe, draft_profile) }}{% endif %}
+    <p class="text-sm mt-3">Preview is free. Running sends both drafts to testbox and starts paid inference.</p>
+    <button id="strat-draft-run" type="button" class="eval-btn eval-btn-primary mt-2">Run both drafts</button>
+    <script id="strat-draft-profile" type="application/json">{{ draft_profile|tojson }}</script>
+    {% else %}
+    <p class="text-sm mt-2">Running drafts is unavailable until this profile is configured.</p>
+    {% endif %}
+  </div>
+  <script defer src="{{ url_for('static', filename='js/strat_drafts.js') }}"></script>
+</section>
+
+{% elif mode == 'runs' %}
+<section class="rounded-xl border dark:border-gray-700 p-5 mb-6">
+  <h2 class="font-semibold mb-2">Comparison runs</h2>
+  <p class="text-sm mb-3">PR and skill-draft runs stay here after the Kubernetes Job expires.</p>
+  {% if comparison_runs %}
+  <div class="overflow-x-auto">
+  <table class="w-full text-left text-sm">
+    <thead><tr><th>Comparison</th><th>Status</th><th>Cases per version</th><th>Updated (UTC)</th><th>Run ID</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {% for run in comparison_runs %}
+      <tr class="border-t dark:border-gray-700">
+        <th scope="row" class="py-2 font-medium">
+          {% if run.drafts %}{{ 'Skill drafts' if run.profile == 'Standalone drafts' else run.profile ~ ' drafts' }}
+          {% else %}{{ run.profile }} PR #{{ run.pr }}{% endif %}</th>
+        <td>{% if run.verdict == 'incomplete' %}Incomplete
+          {% elif run.stage != 'finished' %}{{ run.stage|capitalize }}
+          {% elif run.count == 1 %}One-case comparison completed
+          {% else %}{{ run.verdict|default('Finished', true)|capitalize }} on tested cases{% endif %}</td>
+        <td>{{ run.count }}</td>
+        <td><time datetime="{{ run.updated }}">{{ run.updated[:19]|replace('T', ' ') }}</time></td>
+        <td><code>{{ run.id }}</code></td>
+        <td><a class="eval-btn eval-btn-secondary eval-btn-small"
+               href="{{ url_for('strat_comparison_report', run_id=run.id) }}">View run<span class="sr-only"> {{ run.id }}</span></a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="text-sm">No PR or draft comparisons have been submitted yet.</p>{% endif %}
+</section>
+{% elif mode == 'legacy' %}
 {% if not k8s_available %}
 <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 mb-6">
   <p class="text-sm font-medium text-red-800 dark:text-red-300">Kubernetes orchestration not available</p>
@@ -203,12 +391,15 @@
 </dialog>
 
 {% endif %}
+{% endif %}
 
 {% endblock %}
 
 {% block scripts %}
+{% if mode == 'legacy' %}
 <script>
 const K8S_AVAILABLE = {{ 'true' if k8s_available else 'false' }};
 </script>
 <script src="/static/js/evals.js"></script>
+{% endif %}
 {% endblock %}

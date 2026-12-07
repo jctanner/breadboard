@@ -1,0 +1,120 @@
+{% extends "layout.html" %}
+{% block title %}{{ profile_name }} comparison{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/evals.css') }}">
+<p class="mb-3"><a class="eval-btn eval-btn-secondary eval-btn-small" href="{{ url_for('evals', mode='runs') }}">← All runs</a></p>
+<h1 class="text-xl font-semibold">{% if profile_key == 'standalone' %}Skill draft comparison{% elif report.spec.mode == 'drafts' %}{{ profile_name }} skill draft comparison{% else %}{{ profile_name }} PR #{{ report.spec.pr }}{% endif %}</h1>
+{% set n = report.spec.cases|length %}
+{% set incomplete = report.cases|default([])|selectattr('unmeasured')|list|length %}
+<h2 id="eval-stage-heading" class="font-semibold my-2">
+  {% if report.verdict == 'incomplete' %}
+  Incomplete{% if incomplete %} · {{ incomplete }} {{ 'case has' if incomplete == 1 else 'cases have' }} missing measurements{% endif %}
+  {% elif report.stage != 'finished' %}{{ report.stage|capitalize }}
+  {% elif report.spec.custom_case %}Custom scenario completed. No overall quality verdict.
+  {% elif n == 1 %}Smoke test completed. No overall quality verdict.
+  {% elif report.verdict == 'no observed change' %}No observed difference on the tested cases
+  {% else %}{{ report.verdict|capitalize }} on the tested cases{% endif %}
+</h2>
+<p class="my-2 text-sm">
+  {{ n }} {{ 'case' if n == 1 else 'cases' }} per version ·
+  {% if report.spec.custom_case %}Results apply only to your custom input.
+  {% elif n == 1 %}One case is useful for checking the setup or inspecting that case.
+  {% elif report.spec.catalog_size is defined and n == report.spec.catalog_size %}Full pinned catalog. Results do not cover behavior outside it.
+  {% else %}Selected cases only. Do not generalize to the full dataset.{% endif %}
+</p>
+<div class="eval-actions my-3">
+  {% if report.stage in ('finished', 'submission failed', 'job ended without a report') %}
+  <button type="button" class="eval-btn eval-btn-primary" id="eval-rerun"
+          data-url="{{ url_for('rerun_comparison', run_id=run_id) }}" data-cases="{{ n }}">Run again</button>
+  {% endif %}
+  <a class="eval-btn eval-btn-secondary" href="{{ repeat_url }}">{{ 'Start another custom comparison' if report.spec.custom_case else 'Compare again with these cases' }}</a>
+  <a class="eval-btn eval-btn-secondary" href="?download=1" download>Download JSON</a>
+</div>
+<p class="text-sm text-gray-500">Run ID <code>{{ run_id }}</code></p>
+{% if report.stage in ('finished', 'submission failed', 'job ended without a report') %}
+<p id="eval-rerun-status" role="status" class="text-sm"></p>
+{% if report.spec.mode == 'drafts' %}
+<p class="text-sm">An exact repeat uses the original Job’s inputs while it still exists. After it expires, paste the drafts and any custom input again.</p>
+{% else %}
+<p class="text-sm">An exact repeat uses the original commits and cases. Use the comparison form to evaluate newer PR commits.</p>
+{% endif %}
+<script defer src="{{ url_for('static', filename='js/eval_rerun.js') }}"></script>
+{% endif %}
+{% set terminal = report.stage in ('finished', 'submission failed', 'job ended without a report') %}
+<details class="my-4" {% if not terminal or report.verdict == 'incomplete' %}open{% endif %}>
+  <summary class="font-semibold">Job progress</summary>
+  <p id="eval-progress-caption" class="text-sm mt-2" role="status">Loading progress…</p>
+  <pre id="eval-progress-feed" tabindex="0" aria-label="Job progress log"
+       data-url="{{ url_for('eval_comparison_progress', run_id=run_id) }}"
+       data-terminal="{{ 'true' if terminal else 'false' }}"
+       class="mt-2 max-h-72 overflow-auto rounded-lg border p-3 text-xs whitespace-pre-wrap bg-slate-950 text-slate-100 dark:border-slate-700"></pre>
+</details>
+<script defer src="{{ url_for('static', filename='js/eval_progress.js') }}"></script>
+{% for arm, error in report.failures|default({})|items %}
+<p>{{ arm|capitalize }}: {{ error }}</p>
+{% endfor %}
+{% if report.cases %}
+{% set failed = namespace(items=[]) %}
+{% for row in report.cases %}
+  {% for gate, change in row.gate_changes.items() %}
+    {% if change == 'regressed' %}{% set failed.items = failed.items + [(row.case, gate)] %}{% endif %}
+  {% endfor %}
+{% endfor %}
+{% if failed.items %}
+<h3 class="font-semibold">New gate failures</h3>
+<ul class="list-disc pl-5 mb-4 text-sm">
+  {% for case, gate in failed.items %}<li>{{ case }} · {{ gate|replace('_', ' ') }}</li>{% endfor %}
+</ul>
+{% endif %}
+
+{% endif %}
+<details class="my-4">
+  <summary>Revisions, dataset and models</summary>
+  <pre class="text-xs whitespace-pre-wrap">{{ report.spec|tojson(indent=2) }}</pre>
+</details>
+<section class="my-4 rounded-lg border dark:border-slate-700 p-3">
+  <h3 class="font-semibold">Model Relay usage</h3>
+  <p id="eval-relay-status" role="status" class="text-sm my-2">Loading correlated token usage…</p>
+  <div id="eval-relay-usage" class="overflow-x-auto" hidden
+       data-url="{{ url_for('eval_comparison_relay', run_id=run_id) }}">
+    <table class="w-full text-left text-sm">
+      <thead><tr><th>Version</th><th>Role</th><th>Requests</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write</th><th>Resolved models</th></tr></thead>
+      <tbody id="eval-relay-rows"></tbody>
+    </table>
+    <p class="text-sm mt-2">Tokens are from Model Relay. Dollar cost is unavailable without verified upstream pricing.</p>
+  </div>
+</section>
+<script defer src="{{ url_for('static', filename='js/eval_relay.js') }}"></script>
+{% if report.metrics %}
+<table class="w-full text-sm text-left mb-4">
+  <thead><tr><th>Arm</th><th>Reported cost (USD)</th><th>Duration (s)</th></tr></thead>
+  <tbody>
+  {% for arm, metrics in report.metrics.items() %}
+  <tr><td>{{ arm|capitalize }}</td><td>{{ metrics.cost_usd if metrics.cost_usd is not none else 'Not reported' }}</td>
+      <td>{{ metrics.duration_seconds if metrics.duration_seconds is not none else 'Not reported' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if report.cases %}
+<p class="mb-2">Deltas show candidate minus base. This is observed evidence, not a significance test.</p>
+<div class="overflow-x-auto">
+<table class="w-full text-sm text-left">
+  <thead><tr><th>Case</th><th>Score changes</th><th>Gate changes</th><th>Unmeasured</th></tr></thead>
+  <tbody>
+  {% for row in report.cases %}
+    <tr class="border-t dark:border-gray-700">
+      <th scope="row">{{ row.case }}</th>
+      <td>{% for dimension, delta in row.deltas.items() %}
+        <div>{{ dimension|replace('_score', '') }}:
+          {{ row.base.scores[dimension] }} → {{ row.candidate.scores[dimension] }} ({{ '%+.3g'|format(delta) }})</div>
+      {% else %}—{% endfor %}</td>
+      <td>{% for gate, change in row.gate_changes.items() %}<div>{{ gate }}: {{ change }}</div>{% else %}—{% endfor %}</td>
+      <td>{{ row.unmeasured|join(', ') or '—' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

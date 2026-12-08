@@ -66,7 +66,15 @@ type ExternalService struct {
 	Backend string
 }
 
+const slackBackend = "http://slack-emulator.ai-pipeline.svc.cluster.local:8080"
+
+const occBackend = "http://openclaw-enterprise-api.openclaw-system.svc.cluster.local:8080"
+
 var externalServices = []ExternalService{
+	{Prefix: "occ.dashboard", Backend: occBackend},
+	{Prefix: "slack.dashboard", Backend: slackBackend},
+	{Prefix: "occ", Backend: occBackend},
+	{Prefix: "slack", Backend: slackBackend},
 	{Prefix: "github", Backend: "https://github-emulator.ai-pipeline.svc.cluster.local:443"},
 	{Prefix: "jira", Backend: "https://jira-emulator.ai-pipeline.svc.cluster.local:443"},
 	{Prefix: "dashboard", Backend: "http://pipeline-dashboard.ai-pipeline.svc.cluster.local:5000"},
@@ -221,6 +229,22 @@ func proxyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// OCC checks the public origin and does not trust forwarded client headers
+	// for this pilot. Use Rewrite to strip all inbound forwarding headers.
+	if backend == occBackend {
+		target, _ := url.Parse(backend)
+		occ := &httputil.ReverseProxy{
+			Transport:    proxy.Transport,
+			ErrorHandler: proxy.ErrorHandler,
+			Rewrite: func(out *httputil.ProxyRequest) {
+				out.SetURL(target)
+				out.Out.Host = out.In.Host
+			},
+		}
+		occ.ServeHTTP(w, r)
+		return
+	}
+
 	if inferenceHost(r.Host) {
 		// Server.WriteTimeout is an absolute response deadline, even for SSE
 		// with heartbeats. Clear it for the dedicated inference virtual hosts.
@@ -253,7 +277,9 @@ func proxyHandler(w http.ResponseWriter, r *http.Request) {
 		if r.TLS != nil {
 			req.Header.Set("X-Forwarded-Proto", "https")
 		}
-		req.Host = backendURL.Hostname()
+		if backend != slackBackend {
+			req.Host = backendURL.Hostname()
+		}
 	}
 
 	wrapped := *proxy
@@ -323,6 +349,22 @@ func main() {
 
 	tlsConfig := &tls.Config{
 		MinVersion: tls.VersionTLS12,
+	}
+
+	// A split leaf lets clients with the previous constrained root continue to
+	// validate every legacy hostname while updated clients use the new aliases.
+	if sibling, err := tls.LoadX509KeyPair("/etc/tls-siblings/tls.crt", "/etc/tls-siblings/tls.key"); err == nil {
+		domain := getBreadboardDomain()
+		tlsConfig.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			switch strings.ToLower(hello.ServerName) {
+			case "occ." + domain, "slack." + domain:
+				return &sibling, nil
+			default:
+				return nil, nil
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		log.Printf("Cannot load OCC/Slack certificate: %v", err)
 	}
 
 	if _, err := os.Stat(certFile); err == nil {

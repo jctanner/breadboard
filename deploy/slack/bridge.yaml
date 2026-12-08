@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: slack-occ-bridge-data
+  namespace: ai-pipeline
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slack-occ-bridge
+  namespace: ai-pipeline
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: slack-occ-bridge}
+  template:
+    metadata:
+      labels: {app: slack-occ-bridge}
+    spec:
+      automountServiceAccountToken: false
+      hostAliases:
+        - ip: INGRESS_PROXY_IP
+          hostnames: [slack.testbox.local, slack.dashboard.testbox.local]
+      initContainers:
+        - name: data-permissions
+          image: localhost/breadboard-slack-occ-bridge:cc178
+          imagePullPolicy: Never
+          command: [chown, "10001:10001", /data]
+          securityContext: {runAsUser: 0}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      containers:
+        - name: bridge
+          image: localhost/breadboard-slack-occ-bridge:cc178
+          imagePullPolicy: Never
+          env:
+            - {name: SLACK_API_URL, value: "https://slack.testbox.local/api/"}
+            - {name: AGENT_CHAT_MODE, value: openclaw}
+            - {name: AGENT_CHAT_URL, value: "http://GATEWAY_SERVICE.GATEWAY_NAMESPACE.svc.cluster.local:8080/v1/chat/completions"}
+            - {name: BRIDGE_CA_FILE, value: /ca/ca.crt}
+          envFrom:
+            - secretRef: {name: slack-occ-bridge}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: ca, mountPath: /ca, readOnly: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: slack-occ-bridge-data}
+        - name: ca
+          configMap: {name: internal-ca-cert}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: slack-occ-bridge-access
+  namespace: GATEWAY_NAMESPACE
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: GATEWAY_SERVICE}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: ai-pipeline}
+          podSelector:
+            matchLabels: {app: slack-occ-bridge}
+      ports:
+        - {protocol: TCP, port: 8080}

@@ -1,0 +1,6 @@
+# Use the OCC runtime built from upstream-revision. The build context contains
+# only the public Breadboard CA certificate, never its signing key.
+ARG OCC_RUNTIME_BASE
+FROM ${OCC_RUNTIME_BASE}
+COPY --chmod=0444 breadboard-ca.crt /usr/local/share/ca-certificates/breadboard-occ.crt
+ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/breadboard-occ.crt

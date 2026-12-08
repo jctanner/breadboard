@@ -1,0 +1,4 @@
+# Base contains the pinned controller and the two qualified chat routes.
+ARG OCC_CONTROLLER_BASE
+FROM ${OCC_CONTROLLER_BASE}
+COPY --chown=node:node workspace-files.ts /app/apps/controller/src/composition/workspace-files.ts

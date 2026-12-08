@@ -1,0 +1,39 @@
+# Opt-in, disposable API-only fixture instance. No Service, ingress, or pilot data.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slack-emulator-qe
+  namespace: ai-pipeline
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: slack-emulator-qe}
+  template:
+    metadata:
+      labels: {app: slack-emulator-qe}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: emulator
+          image: localhost/breadboard-slack-emulator-qe:17b289a-qe1
+          imagePullPolicy: Never
+          env:
+            - {name: BIND_ADDR, value: "127.0.0.1:8080"}
+            - {name: PUBLIC_URL, value: "http://127.0.0.1:18081"}
+            - {name: DATABASE_URL, value: "sqlite::memory:"}
+            - {name: EMU_ALLOW_SIGNUP, value: "false"}
+            - name: EMU_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: {name: slack-emulator-qe, key: admin-token}
+          readinessProbe:
+            exec:
+              command: [bash, -ec, "exec 3<>/dev/tcp/127.0.0.1/8080"]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}

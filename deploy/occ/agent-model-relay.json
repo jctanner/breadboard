@@ -1,0 +1,64 @@
+{
+  "kind": "agent",
+  "values": {
+    "gateway": {
+      "mode": "local",
+      "bind": "lan",
+      "controlUi": {
+        "enabled": true,
+        "allowedOrigins": [
+          "http://127.0.0.1:18789",
+          "http://localhost:18789"
+        ]
+      },
+      "auth": {
+        "password": {
+          "source": "env",
+          "provider": "default",
+          "id": "OPENCLAW_GATEWAY_PASSWORD"
+        }
+      },
+      "http": {
+        "endpoints": {
+          "chatCompletions": {
+            "enabled": true
+          }
+        }
+      }
+    },
+    "agents": {
+      "defaults": {
+        "model": {
+          "primary": "anthropic/claude-sonnet-4-6",
+          "fallbacks": []
+        },
+        "skipBootstrap": true,
+        "models": {
+          "anthropic/claude-sonnet-4-6": {
+            "agentRuntime": {
+              "id": "openclaw"
+            }
+          }
+        }
+      }
+    },
+    "models": {
+      "mode": "replace",
+      "providers": {
+        "anthropic": {
+          "baseUrl": "https://relay-api.testbox.local",
+          "api": "anthropic-messages",
+          "request": {
+            "allowPrivateNetwork": true
+          },
+          "models": [
+            {
+              "id": "claude-sonnet-4-6",
+              "name": "Claude Sonnet 4.6 via Model Relay"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

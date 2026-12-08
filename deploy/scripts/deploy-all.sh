@@ -110,6 +110,11 @@ if [ "${BREADBOARD_IMAGE_SOURCE:-published}" = local ] && { [ "${FORCE_REBUILD}"
   bash "${SCRIPT_DIR}/05n-build-hooksink.sh"
 fi
 
+# Slack has a pinned local build until there is a published Breadboard image.
+if [ "${BREADBOARD_SLACK:-1}" = "1" ]; then
+  bash "${PROJECT_ROOT}/deploy/slack/install.sh" --build
+fi
+
 echo ""
 
 # Step 7: Deploy storage
@@ -184,6 +189,11 @@ echo "Deploying webhook sink..."
 bash "${SCRIPT_DIR}/28-deploy-hooksink.sh"
 echo ""
 
+if [ "${BREADBOARD_SLACK:-1}" = "1" ]; then
+  bash "${PROJECT_ROOT}/deploy/slack/install.sh"
+  echo ""
+fi
+
 # Step 17: Deploy GitLab Runner (in-cluster Kubernetes executor)
 echo "Step 17/19: Deploying GitLab Runner..."
 bash "${SCRIPT_DIR}/15-deploy-gitlab-runner.sh"
@@ -196,7 +206,12 @@ echo ""
 
 # Step 19: Deploy ingress proxy
 echo "Step 19/20: Deploying ingress proxy (Go reverse proxy)..."
-bash "${SCRIPT_DIR}/09-deploy-ingress-proxy.sh"
+if [ "${BREADBOARD_SLACK:-1}" = "1" ]; then
+  # The published proxy predates the Slack/OCC host routes.
+  BREADBOARD_IMAGE_SOURCE=local bash "${SCRIPT_DIR}/09-deploy-ingress-proxy.sh"
+else
+  bash "${SCRIPT_DIR}/09-deploy-ingress-proxy.sh"
+fi
 echo ""
 
 # The GitHub Actions runner depends on the mint secret and ingress proxy.
@@ -327,6 +342,11 @@ echo ""
 echo "Webhook sink:"
 echo "  - https://hooksink.${DOMAIN} (events, TLS)"
 echo ""
+
+if [ "${BREADBOARD_SLACK:-1}" = "1" ]; then
+  echo "Slack emulator: https://slack.${DOMAIN}/ (TLS)"
+  echo ""
+fi
 
 echo "Internal Service URLs (from pods):"
 echo "  - GitHub:      https://github-emulator.ai-pipeline.svc.cluster.local:443"

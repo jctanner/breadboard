@@ -1,0 +1,119 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: occ-postgres-init
+  namespace: openclaw-system
+data:
+  10-occ.sh: |
+    psql --set=ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+    \getenv app_password OCC_APP_PASSWORD
+    \getenv migration_password OCC_MIGRATION_PASSWORD
+    CREATE ROLE occ_app LOGIN PASSWORD :'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    CREATE ROLE occ_migrator LOGIN PASSWORD :'migration_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    GRANT CREATE ON DATABASE occ TO occ_migrator;
+    CREATE SCHEMA occ AUTHORIZATION occ_migrator;
+    CREATE SCHEMA drizzle AUTHORIZATION occ_migrator;
+    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+    SQL
+  pg_hba.conf: |
+    local all all trust
+    hostssl occ occ_app,occ_migrator 0.0.0.0/0 scram-sha-256
+    hostssl occ occ_app,occ_migrator ::/0 scram-sha-256
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: occ-postgres
+  namespace: openclaw-system
+spec:
+  selector:
+    app: occ-postgres
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: occ-postgres
+  namespace: openclaw-system
+spec:
+  serviceName: occ-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: occ-postgres
+  template:
+    metadata:
+      labels:
+        app: occ-postgres
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: tls-permissions
+          image: docker.io/library/postgres:18.6-bookworm@sha256:f1ea2a1a4fb7b68d4836be1fdcb8a6466a89b072158bf9d97663600538c294c5
+          command: [sh, -ec, 'install -o 999 -g 999 -m 0600 /source/tls.key /tls/server.key && install -m 0644 /source/tls.crt /tls/server.crt']
+          volumeMounts:
+            - {name: tls-source, mountPath: /source, readOnly: true}
+            - {name: tls, mountPath: /tls}
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:18.6-bookworm@sha256:f1ea2a1a4fb7b68d4836be1fdcb8a6466a89b072158bf9d97663600538c294c5
+          args: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/tls/server.crt", "-c", "ssl_key_file=/tls/server.key", "-c", "hba_file=/etc/occ-postgres/pg_hba.conf"]
+          env:
+            - {name: POSTGRES_DB, value: occ}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: occ-postgres-roles, key: postgres-password}}
+            - name: OCC_APP_PASSWORD
+              valueFrom: {secretKeyRef: {name: occ-postgres-roles, key: app-password}}
+            - name: OCC_MIGRATION_PASSWORD
+              valueFrom: {secretKeyRef: {name: occ-postgres-roles, key: migration-password}}
+          ports:
+            - {name: postgres, containerPort: 5432}
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -d, occ, -U, occ_app]
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+            - {name: init, mountPath: /etc/occ-postgres, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+      volumes:
+        - name: init
+          configMap:
+            name: occ-postgres-init
+        - name: tls-source
+          secret:
+            secretName: occ-postgres-tls
+        - name: tls
+          emptyDir: {medium: Memory}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: occ-postgres
+  namespace: openclaw-system
+spec:
+  podSelector:
+    matchLabels:
+      app: occ-postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: openclaw-enterprise
+      ports:
+        - {protocol: TCP, port: 5432}

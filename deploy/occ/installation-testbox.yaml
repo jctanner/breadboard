@@ -1,0 +1,53 @@
+# Substitute the pinned local runtime digest in both image slots before install.
+occ:
+  cluster: breadboard-testbox
+backend: []
+drivers:
+  configuration:
+    id: config-kubernetes
+    configuration:
+      authentication: {mode: inCluster}
+  iam:
+    id: native-iam
+    configuration: {}
+  compute:
+    id: compute-kubernetes
+    configuration:
+      authentication: {mode: inCluster}
+      images:
+        gateway: RUNTIME_IMAGE
+        agent: RUNTIME_IMAGE
+        requireImmutableDigest: true
+      resources:
+        gateway:
+          requests: {cpu: 100m, memory: 2560Mi}
+          limits: {cpu: "4", memory: 4Gi}
+        agent:
+          requests: {cpu: 100m, memory: 768Mi}
+          limits: {cpu: "4", memory: 6Gi}
+        namespace:
+          quota: {pods: "4"}
+          containerDefaults:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "4", memory: 2Gi}
+      network:
+        gatewayTrustedProxyCidrs: [127.0.0.1/32]
+        gatewayClients:
+          - namespace: openclaw-system
+            podLabels: {app: occ-pilot-verifier}
+        dns:
+          namespace: kube-system
+          podLabels: {k8s-app: kube-dns}
+        gatewayPort: 8080
+      servicePrincipalCredentials:
+        mode: projectedServiceAccountToken
+        audience: openclaw-enterprise
+        expirationSeconds: 900
+      runtime:
+        gatewayStorageClassName: local-path
+        nativeOpenClawSessionCapacity: 8
+        transportSecretPrefix: openclaw-agent-transport
+  secret:
+    id: secret-kubernetes
+    configuration:
+      authentication: {mode: inCluster}

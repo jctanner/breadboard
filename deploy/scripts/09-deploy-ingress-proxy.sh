@@ -58,15 +58,19 @@ for i in {1..30}; do
     sleep 2
 done
 
+if [ "${BREADBOARD_SLACK:-1}" = 1 ]; then
+  kubectl -n ai-pipeline wait --for=condition=Ready --timeout=120s certificate/occ-slack-sibling-tls
+fi
+
 # Get LoadBalancer IP
 LB_IP=$(kubectl get svc -n ai-pipeline ingress-proxy -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || echo "pending")
 
 DOMAIN="${BREADBOARD_DOMAIN:-local}"
 
 # Ensure /etc/hosts has entries for all local services so scripts inside the VM/host resolve them
-HOSTS_LINE="127.0.0.1 dashboard.local fullsend.local github.local gitlab.local jira.local markovd.local observatory.local orgpulse.local relay.local relay-api.local hooksink.local hooksink-admin.local mlflow.local"
+HOSTS_LINE="127.0.0.1 dashboard.local fullsend.local github.local gitlab.local jira.local markovd.local observatory.local orgpulse.local relay.local relay-api.local hooksink.local hooksink-admin.local slack.local occ.local mlflow.local"
 if [ "${DOMAIN}" != "local" ]; then
-  HOSTS_LINE="${HOSTS_LINE} dashboard.${DOMAIN} fullsend.${DOMAIN} github.${DOMAIN} gitlab.${DOMAIN} jira.${DOMAIN} markovd.${DOMAIN} observatory.${DOMAIN} orgpulse.${DOMAIN} relay.${DOMAIN} relay-api.${DOMAIN} hooksink.${DOMAIN} hooksink-admin.${DOMAIN} mlflow.${DOMAIN}"
+  HOSTS_LINE="${HOSTS_LINE} dashboard.${DOMAIN} fullsend.${DOMAIN} github.${DOMAIN} gitlab.${DOMAIN} jira.${DOMAIN} markovd.${DOMAIN} observatory.${DOMAIN} orgpulse.${DOMAIN} relay.${DOMAIN} relay-api.${DOMAIN} hooksink.${DOMAIN} hooksink-admin.${DOMAIN} slack.${DOMAIN} occ.${DOMAIN} mlflow.${DOMAIN}"
 fi
 
 MARKER="# Breadboard services"

@@ -22,6 +22,8 @@ Mermaid `.mmd` files — render on GitHub or paste into [Mermaid Live Editor](ht
 
 - [README.md](deployment/README.md) — K3s deployment quick start, .env setup, troubleshooting
 - [gitlab-runner.md](deployment/gitlab-runner.md) — maintained runner capabilities, privilege boundary, deployment and reset
+- [Slack emulator](../deploy/slack/README.md) — standard deployment, rebuild, and read-only QE inspection
+- [OCC profile](../deploy/occ/README.md) — pinned OpenClaw control plane, private routing, and upgrade checks
 
 ## Org Pulse
 

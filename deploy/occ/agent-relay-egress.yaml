@@ -1,0 +1,23 @@
+# Apply only to the pilot's OCC-owned Kubernetes tenant namespace.
+# Substitute the ingress-proxy ClusterIP for INGRESS_PROXY_IP.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cc178-relay-inference
+spec:
+  podSelector:
+    matchLabels:
+      openclaw.dev/workload-role: gateway
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {protocol: TCP, port: 443}
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ai-pipeline
+          podSelector:
+            matchLabels:
+              app: ingress-proxy
+        - ipBlock:
+            cidr: INGRESS_PROXY_IP/32

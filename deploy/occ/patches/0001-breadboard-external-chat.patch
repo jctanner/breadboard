@@ -1,0 +1,160 @@
+--- a/apps/controller/src/drivers/compute/kubernetes/index.ts
++++ b/apps/controller/src/drivers/compute/kubernetes/index.ts
+@@ -5745,6 +5745,21 @@
+     return url.href;
+   }
+ 
++  // Breadboard chat-only transport. This is an operator setting, not an Agent URL.
++  private breadboardChatOrigin(): URL | undefined {
++    const input = process.env.OCC_BREADBOARD_CHAT_ORIGIN;
++    if (
++      !input || !process.env.OCC_GATEWAY_API_KEY_PATH ||
++      this.options.gatewayRouting || this.options.executionCluster
++    ) return undefined;
++    const url = URL.parse(input);
++    if (
++      !url || url.protocol !== "https:" || url.origin !== input ||
++      !/^[a-z0-9-]+\.[a-z0-9-]+\.svc\.cluster\.local$/.test(url.hostname)
++    ) return undefined;
++    return url;
++  }
++
+   getChatCompletionsEndpoint(revision: AgentRevision): AgentChatCompletionsResolution {
+     const admitted = revision.compute.admission?.startsWith(HTTP_CHAT_ADMISSION) === true;
+     if (revision.compute.admission?.startsWith("http-chat:") && !admitted) {
+@@ -5790,12 +5805,17 @@
+       return { status: "disabled" };
+     }
+     const endpoint = this.getGatewayEndpoint(revision);
+-    if (!admitted || chat?.enabled !== true || endpoint === undefined) {
++    const external = revision.harness.mode === "embedded" &&
++      target === "main" &&
++      revision.namespaceId === process.env.OCC_BREADBOARD_CHAT_NAMESPACE &&
++      revision.agentId === process.env.OCC_BREADBOARD_CHAT_AGENT
++      ? this.breadboardChatOrigin() : undefined;
++    if (!admitted || chat?.enabled !== true || (!endpoint && !external)) {
+       return { status: "unavailable" };
+     }
+-    const url = new URL(endpoint);
++    const url = external ?? new URL(endpoint!);
+     url.protocol = "https:";
+-    url.pathname = `/http-chat${url.pathname}/revisions/${revision.id}/v1/chat/completions`;
++    url.pathname = `/http-chat${this.gatewayRoutePath(revision)}/revisions/${revision.id}/v1/chat/completions`;
+     return { status: "available", url: url.href, model: `openclaw:${target}` };
+   }
+ 
+@@ -10062,11 +10082,10 @@
+     };
+     if (this.options.gatewayRouting !== undefined) {
+       await this.deleteGatewayRoute(chatName, chatOwnership, gatewayNamespace, revision.id);
++    }
++    if (this.options.gatewayRouting !== undefined || this.breadboardChatOrigin()) {
+       await this.deleteOwnedNamespacedResource(
+-        "Service",
+-        chatName,
+-        chatOwnership,
+-        gatewayNamespace,
++        "Service", chatName, chatOwnership, gatewayNamespace,
+       );
+     }
+     if (unknownPredecessor || this.hasPublicGithubReadAdmission(revision)) {
+@@ -16088,6 +16107,16 @@
+     publishUserRoutes = true,
+   ): Promise<void> {
+     if (this.options.gatewayRouting === undefined) {
++      if (publishUserRoutes && this.breadboardChatOrigin() &&
++          this.getChatCompletionsEndpoint(revision).status === "available") {
++        const chatOwnership = { ...ownership, revisionId: revision.id };
++        await this.reconcile(this.service(
++          this.revisionGatewayServiceName(revision),
++          chatOwnership,
++          namespace,
++          this.revisionGatewaySelector(revision),
++        ), chatOwnership, namespace);
++      }
+       return;
+     }
+     const name = this.gatewayRouteName(revision.agentId);
+--- a/deploy/helm/openclaw-enterprise/values.yaml
++++ b/deploy/helm/openclaw-enterprise/values.yaml
+@@ -190,6 +190,13 @@
+ strandsBox:
+   workerReadiness: false
+ 
++# Breadboard local patch. A Secret contains the private proxy key and public CA.
++breadboardExternalChat:
++  origin: ""
++  secretName: ""
++  namespaceId: ""
++  agentId: ""
++
+ gatewayRouting:
+   # Requires operator-installed routing controllers/CRDs, an existing GatewayClass,
+   # and the service-key Secret below. Helm does not install those prerequisites.
+--- a/deploy/helm/openclaw-enterprise/templates/deployments.yaml
++++ b/deploy/helm/openclaw-enterprise/templates/deployments.yaml
+@@ -3,6 +3,21 @@
+ {{- $repositoryRegistry := .Values.repositoryCredentials.registryConfigMapName }}
+ {{- range $component := list "api" "worker" }}
+ {{- $oidcCa := and (eq $component "api") $.Values.auth.oidc $.Values.auth.oidc.enabled $.Values.auth.oidc.caSecretName }}
++{{- $externalChat := $.Values.breadboardExternalChat }}
++{{- if $externalChat.origin }}
++{{- if $.Values.gatewayRouting.enabled }}
++{{- fail "breadboardExternalChat is mutually exclusive with gatewayRouting" }}
++{{- end }}
++{{- if not (regexMatch "^https://[a-z0-9-]+[.][a-z0-9-]+[.]svc[.]cluster[.]local(:[0-9]+)?$" $externalChat.origin) }}
++{{- fail "breadboardExternalChat.origin must be a private HTTPS Service origin" }}
++{{- end }}
++{{- $_ := required "breadboardExternalChat.secretName is required" $externalChat.secretName }}
++{{- $_ := required "breadboardExternalChat.namespaceId is required" $externalChat.namespaceId }}
++{{- $_ := required "breadboardExternalChat.agentId is required" $externalChat.agentId }}
++{{- if or $.Values.agentNativeAdmin.enabled $oidcCa }}
++{{- fail "breadboardExternalChat MVP is chat only and does not support native admin or a combined OIDC CA bundle" }}
++{{- end }}
++{{- end }}
+ {{- $privateRuntimeAudit := and $.Values.controlPlaneAudit.enabled $.Values.gatewayRouting.enabled }}
+ {{- $openShellAudit := and $privateRuntimeAudit $.Values.controlPlaneAudit.openShellExporterSecret }}
+ {{- $gatewayCa := and $.Values.gatewayRouting.enabled (or (not $.Values.gatewayRouting.private.issuerRef.name) $.Values.gatewayRouting.private.caSecretName) }}
+@@ -240,6 +255,11 @@
+               - key: {{ $.Values.database.caKey | quote }}
+                 path: {{ $.Values.database.caKey | quote }}
+         {{- end }}
++        {{- if $externalChat.origin }}
++        - name: breadboard-chat
++          secret:
++            secretName: {{ $externalChat.secretName | quote }}
++        {{- end }}
+         {{- if $.Values.gatewayRouting.enabled }}
+         - name: gateway-api-key
+           secret:
+@@ -383,6 +403,18 @@
+               value: {{ . | toJson | quote }}
+             {{- end }}
+             {{- include "openclaw.secretEnv" (dict "name" "OCC_DATABASE_URL" "secretName" $.Values.database.secretName "key" $.Values.database.appUrlKey) | nindent 12 }}
++            {{- if $externalChat.origin }}
++            - name: OCC_BREADBOARD_CHAT_ORIGIN
++              value: {{ $externalChat.origin | quote }}
++            - name: OCC_BREADBOARD_CHAT_NAMESPACE
++              value: {{ $externalChat.namespaceId | quote }}
++            - name: OCC_BREADBOARD_CHAT_AGENT
++              value: {{ $externalChat.agentId | quote }}
++            - name: OCC_GATEWAY_API_KEY_PATH
++              value: /etc/openclaw/breadboard-chat/key
++            - name: NODE_EXTRA_CA_CERTS
++              value: /etc/openclaw/breadboard-chat/ca.crt
++            {{- end }}
+             {{- if $.Values.gatewayRouting.enabled }}
+             - name: OCC_GATEWAY_API_KEY_PATH
+               value: /etc/openclaw/gateway-api-key/key
+@@ -559,6 +591,11 @@
+             {{- if $.Values.database.caSecretName }}
+             - name: database-ca
+               mountPath: {{ $.Values.database.caMountPath | quote }}
++              readOnly: true
++            {{- end }}
++            {{- if $externalChat.origin }}
++            - name: breadboard-chat
++              mountPath: /etc/openclaw/breadboard-chat
+               readOnly: true
+             {{- end }}
+             {{- if $.Values.gatewayRouting.enabled }}

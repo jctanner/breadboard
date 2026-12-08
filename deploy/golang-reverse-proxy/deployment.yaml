@@ -70,6 +70,9 @@ spec:
         - name: tls-cert
           mountPath: /etc/tls
           readOnly: true
+        - name: sibling-tls
+          mountPath: /etc/tls-siblings
+          readOnly: true
 
         resources:
           requests:
@@ -101,6 +104,10 @@ spec:
       - name: tls-cert
         secret:
           secretName: ingress-proxy-tls
+      - name: sibling-tls
+        secret:
+          secretName: occ-slack-sibling-tls
+          optional: true
 ---
 # Certificate for the ingress proxy (wildcard for *.ai-pipeline.svc.cluster.local)
 apiVersion: cert-manager.io/v1
@@ -119,6 +126,8 @@ spec:
     - github.local
     - jira.local
     - dashboard.local
+    - occ.dashboard.local
+    - slack.dashboard.local
     - fullsend-dashboard.ai-pipeline.svc.cluster.local
     - fullsend.local
     - mlflow.local
@@ -135,6 +144,21 @@ spec:
     - relay-api.local
     - hooksink.local
     - hooksink-admin.local
+  issuerRef:
+    name: internal-ca-issuer
+    kind: Issuer
+---
+# Keep these names off the existing shared leaf for clients with the old CA.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: occ-slack-sibling-tls
+  namespace: ai-pipeline
+spec:
+  secretName: occ-slack-sibling-tls
+  dnsNames:
+    - occ.local
+    - slack.local
   issuerRef:
     name: internal-ca-issuer
     kind: Issuer

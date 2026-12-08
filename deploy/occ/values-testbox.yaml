@@ -1,0 +1,25 @@
+# Opt-in pilot overlay. Supply the verified controller digest, administrator
+# email and observed database/API /32 destinations as separate site inputs.
+auth:
+  baseUrl: https://occ.testbox.local
+agentNativeAdmin:
+  enabled: false
+  domain: agents.occ.testbox.local
+bootstrap:
+  credentials:
+    secretName: occ-bootstrap-credentials
+database:
+  caSecretName: occ-database-ca
+api:
+  clients:
+    - namespace: ai-pipeline
+      podLabels:
+        app: ingress-proxy
+gatewayRouting:
+  enabled: false
+channelEgress:
+  enabled: false
+repositoryCredentials:
+  enabled: false
+controlPlaneAudit:
+  enabled: true

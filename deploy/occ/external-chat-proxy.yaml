@@ -1,0 +1,125 @@
+# Qualified only as an opt-in canary. Replace the image digest and exact
+# Namespace/Agent/revision IDs before rendering; never apply placeholders.
+apiVersion: v1
+kind: Service
+metadata:
+  name: occ-chat-proxy
+  namespace: openclaw-system
+spec:
+  selector: {app: occ-chat-proxy}
+  ports:
+    - {name: https, port: 8443, targetPort: https}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: occ-chat-proxy
+  namespace: openclaw-system
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: occ-chat-proxy}
+  template:
+    metadata:
+      labels: {app: occ-chat-proxy}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: proxy
+          image: PROXY_IMAGE
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: OCC_NAMESPACE_ID, value: OCC_NAMESPACE_VALUE}
+            - {name: OCC_AGENT_ID, value: OCC_AGENT_VALUE}
+            - {name: OCC_REVISION_FILE, value: /etc/occ-revision/revision}
+            - {name: GATEWAY_NAMESPACE, value: GATEWAY_NAMESPACE_VALUE}
+          ports:
+            - {name: https, containerPort: 8443}
+          readinessProbe:
+            tcpSocket: {port: https}
+          resources:
+            requests: {cpu: 25m, memory: 24Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          volumeMounts:
+            - {name: tls-and-key, mountPath: /etc/occ-chat, readOnly: true}
+            - {name: revision, mountPath: /etc/occ-revision, readOnly: true}
+      volumes:
+        - name: tls-and-key
+          secret:
+            secretName: occ-chat-server
+            defaultMode: 0440
+        - name: revision
+          configMap:
+            name: occ-chat-proxy-revision
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: occ-chat-proxy
+  namespace: openclaw-system
+spec:
+  podSelector:
+    matchLabels: {app: occ-chat-proxy}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: openclaw-enterprise
+              app.kubernetes.io/instance: oce
+              app.kubernetes.io/component: api
+      ports:
+        - {protocol: TCP, port: 8443}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: GATEWAY_NAMESPACE_VALUE}
+          podSelector:
+            matchLabels:
+              openclaw.dev/namespace: OCC_NAMESPACE_VALUE
+              openclaw.dev/agent: OCC_AGENT_VALUE
+              openclaw.dev/revision: OCC_REVISION_VALUE
+              openclaw.dev/workload-role: gateway
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: occ-external-chat-ingress
+  namespace: GATEWAY_NAMESPACE_VALUE
+spec:
+  podSelector:
+    matchLabels:
+      openclaw.dev/namespace: OCC_NAMESPACE_VALUE
+      openclaw.dev/agent: OCC_AGENT_VALUE
+      openclaw.dev/revision: OCC_REVISION_VALUE
+      openclaw.dev/workload-role: gateway
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: openclaw-system}
+          podSelector:
+            matchLabels: {app: occ-chat-proxy}
+      ports:
+        - {protocol: TCP, port: 8080}

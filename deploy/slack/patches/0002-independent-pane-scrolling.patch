@@ -1,0 +1,13 @@
+diff --git a/web/src/styles.css b/web/src/styles.css
+index ad815cd..93dbc2a 100644
+--- a/web/src/styles.css
++++ b/web/src/styles.css
+@@ -296,6 +296,8 @@ button.link {
+   height: 100dvh;
+   display: grid;
+   grid-template-columns: 68px 260px minmax(0, 1fr);
++  /* Constrain the panes to the viewport so their message lists own scrolling. */
++  grid-template-rows: minmax(0, 1fr);
+ }
+ 
+ .client.has-thread {

@@ -21,6 +21,10 @@
 
 ## Current milestone
 
+- [CC-178: permanent Slack and OCC integration](tasks/current/cc178-permanent-occ-slack.md):
+  pinned builds and profile wiring implemented; clean-cluster and proxy
+  replacement qualification remain.
+
 - [CC-172: Strat Creator A/B on testbox](tasks/current/cc172-strat-eval-comparison.md):
   Breadboard comparison path fixture-tested; production adapter handoff remains.
 

@@ -1,0 +1,4 @@
+# Use only a controller built from deploy/occ/upstream-revision.
+ARG OCC_CONTROLLER_BASE
+FROM ${OCC_CONTROLLER_BASE}
+COPY --chown=node:node index.ts /app/apps/controller/src/drivers/compute/kubernetes/index.ts

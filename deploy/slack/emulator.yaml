@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: slack-emulator-data
+  namespace: ai-pipeline
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slack-emulator
+  namespace: ai-pipeline
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: slack-emulator}
+  template:
+    metadata:
+      labels: {app: slack-emulator}
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: data-permissions
+          image: SLACK_EMULATOR_IMAGE
+          imagePullPolicy: Never
+          command: [chown, "10001:10001", /data]
+          securityContext: {runAsUser: 0}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      containers:
+        - name: emulator
+          image: SLACK_EMULATOR_IMAGE
+          imagePullPolicy: Never
+          env:
+            - {name: PUBLIC_URL, value: "https://slack.local"}
+            - {name: EMU_ALLOW_SIGNUP, value: "false"}
+            - name: EMU_QE_READ_TOKEN
+              valueFrom:
+                secretKeyRef: {name: slack-emulator-qe-live, key: read-token, optional: true}
+            - {name: EMU_SEED_FILE, value: /seed/fixture.json}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: seed, mountPath: /seed, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: slack-emulator-data}
+        - name: seed
+          secret: {secretName: slack-emulator-seed}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: slack-emulator
+  namespace: ai-pipeline
+spec:
+  selector: {app: slack-emulator}
+  ports:
+    - {name: http, port: 8080, targetPort: http}

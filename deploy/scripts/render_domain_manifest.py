@@ -40,9 +40,9 @@ def transform_manifest(content: str, domain: str) -> str:
     n = len(lines)
 
     # 1. DNS name / host line in lists: - "*.local" or - github.local or - "local" or - ".local"
-    # Notice: [\*a-zA-Z0-9_-]* does NOT contain dots, preventing matching .svc.cluster.local
+    # Include the nested dashboard aliases without rewriting other dotted names.
     dns_pattern = re.compile(
-        r"^(\s*-\s+)(\"?)(\.?[\*a-zA-Z0-9_-]*\.?local)(\"?\s*)$"
+        r"^(\s*-\s+)(\"?)(\.?(?:(?:occ|slack)\.dashboard\.local|[\*a-zA-Z0-9_-]*\.?local))(\"?\s*)$"
     )
 
     # 2. Ingress host rule: "  - host: github.local"

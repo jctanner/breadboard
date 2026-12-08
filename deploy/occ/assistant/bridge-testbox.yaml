@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: slack-occ-assistant-data
+  namespace: ai-pipeline
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slack-occ-assistant
+  namespace: ai-pipeline
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: slack-occ-assistant}
+  template:
+    metadata:
+      labels: {app: slack-occ-assistant}
+    spec:
+      automountServiceAccountToken: false
+      hostAliases:
+        - ip: 10.43.114.22
+          hostnames: [slack.testbox.local, occ.testbox.local]
+      initContainers:
+        - name: data-permissions
+          image: localhost/breadboard-slack-occ-bridge:cc178
+          imagePullPolicy: Never
+          command: [chown, "10001:10001", /data]
+          securityContext: {runAsUser: 0}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      containers:
+        - name: bridge
+          image: localhost/breadboard-slack-occ-bridge:cc178
+          imagePullPolicy: Never
+          env:
+            - {name: SLACK_API_URL, value: "https://slack.testbox.local/api/"}
+            - {name: AGENT_CHAT_MODE, value: occ}
+            - {name: AGENT_CHAT_URL, value: "https://occ.testbox.local/agents/agt_2a91b62c-a9bc-4f34-8b4e-fcb953412381/chat"}
+            - {name: BRIDGE_CA_FILE, value: /ca/ca.crt}
+          envFrom:
+            - secretRef: {name: slack-occ-assistant}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: ca, mountPath: /ca, readOnly: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: slack-occ-assistant-data}
+        - name: ca
+          configMap: {name: internal-ca-cert}

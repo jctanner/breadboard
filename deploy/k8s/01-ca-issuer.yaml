@@ -34,6 +34,8 @@ spec:
         - "gitlab.local"
         - "jira.local"
         - "dashboard.local"
+        - "slack.local"
+        - "occ.local"
         - "fullsend.local"
         - "mint.local"
         - "markovd.local"

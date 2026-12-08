@@ -29,3 +29,27 @@ jobs:
           go-version-file: deploy/golang-reverse-proxy/go.mod
           cache: false
       - run: go test ./...
+  slack-occ-profile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/occ-workspace-files/go.mod
+          cache: false
+      - uses: azure/setup-helm@v4
+      - run: python -m pip install 'PyYAML>=6,<7'
+      - run: python -m unittest discover -s tests -p test_slack_occ_profile.py -v
+      - name: Verify pinned component sources and render OCC without Envoy
+        run: |
+          git init -q "$RUNNER_TEMP/occ"
+          git -C "$RUNNER_TEMP/occ" fetch --no-tags --depth=1 https://github.com/openclaw/openclaw-enterprise.git "$(cat deploy/occ/upstream-revision)"
+          git -C "$RUNNER_TEMP/occ" checkout --detach FETCH_HEAD
+          OCC_CHECKOUT="$RUNNER_TEMP/occ" make host-check-occ
+          git init -q "$RUNNER_TEMP/slack"
+          git -C "$RUNNER_TEMP/slack" fetch --no-tags --depth=1 https://github.com/jctanner/slack-emulator.git "$(cat deploy/slack/upstream-revision)"
+          git -C "$RUNNER_TEMP/slack" checkout --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/slack" apply --check "$GITHUB_WORKSPACE"/deploy/slack/patches/*.patch

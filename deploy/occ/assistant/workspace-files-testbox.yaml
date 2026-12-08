@@ -1,0 +1,105 @@
+# This service is private to the OCC API. It does not expose native gateway RPC.
+apiVersion: v1
+kind: Service
+metadata:
+  name: occ-assistant-workspace
+  namespace: oce-5a5c69cac4262c2
+spec:
+  selector: {app: occ-assistant-workspace}
+  ports:
+    - {name: https, port: 8443, targetPort: https}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: occ-assistant-workspace
+  namespace: oce-5a5c69cac4262c2
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: occ-assistant-workspace}
+  template:
+    metadata:
+      labels: {app: occ-assistant-workspace}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: files
+          image: localhost/cc178-occ-workspace-files:v1
+          imagePullPolicy: Never
+          env:
+            - {name: OCC_NAMESPACE_ID, value: ns_40514dcf-071b-4f3b-9e8f-c8eec1e60944}
+            - {name: OCC_AGENT_ID, value: agt_2a91b62c-a9bc-4f34-8b4e-fcb953412381}
+            - {name: OCC_REVISION_ID, value: rev_a554c069-a861-41fb-a766-33eb50e559ef}
+          ports:
+            - {name: https, containerPort: 8443}
+          readinessProbe:
+            tcpSocket: {port: https}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          volumeMounts:
+            - {name: workspace, mountPath: /workspace, subPath: workspace}
+            - {name: transport, mountPath: /etc/workspace-tls, readOnly: true}
+      volumes:
+        - name: workspace
+          persistentVolumeClaim: {claimName: gateway-state-63c95e9ac967}
+        - name: transport
+          secret:
+            secretName: occ-assistant-workspace-server
+            defaultMode: 0440
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: occ-assistant-workspace
+  namespace: oce-5a5c69cac4262c2
+spec:
+  podSelector:
+    matchLabels: {app: occ-assistant-workspace}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: openclaw-system}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: openclaw-enterprise
+              app.kubernetes.io/instance: oce
+              app.kubernetes.io/component: api
+      ports:
+        - {protocol: TCP, port: 8443}
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: occ-assistant-workspace-egress
+  namespace: openclaw-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: openclaw-enterprise
+      app.kubernetes.io/instance: oce
+      app.kubernetes.io/component: api
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: oce-5a5c69cac4262c2}
+          podSelector:
+            matchLabels: {app: occ-assistant-workspace}
+      ports:
+        - {protocol: TCP, port: 8443}

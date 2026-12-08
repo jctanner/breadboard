@@ -1,0 +1,5 @@
+FROM scratch
+COPY occ-workspace-files /occ-workspace-files
+USER 1000:1000
+EXPOSE 8443
+ENTRYPOINT ["/occ-workspace-files"]

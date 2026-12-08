@@ -1,0 +1,12 @@
+# Merge with the original external chat values; keep the Relay Pilot route.
+breadboardExternalChat:
+  secondary:
+    origin: https://occ-assistant-chat-proxy.openclaw-system.svc.cluster.local:8443
+    namespaceId: ns_40514dcf-071b-4f3b-9e8f-c8eec1e60944
+    agentId: agt_2a91b62c-a9bc-4f34-8b4e-fcb953412381
+  workspace:
+    origin: https://occ-assistant-workspace.oce-5a5c69cac4262c2.svc.cluster.local:8443
+    secretName: occ-assistant-workspace-client
+    namespaceId: ns_40514dcf-071b-4f3b-9e8f-c8eec1e60944
+    agentId: agt_2a91b62c-a9bc-4f34-8b4e-fcb953412381
+    revisionId: rev_a554c069-a861-41fb-a766-33eb50e559ef

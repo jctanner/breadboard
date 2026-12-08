@@ -1,0 +1,169 @@
+--- a/apps/controller/src/composition/workspace-files.ts
++++ b/apps/controller/src/composition/workspace-files.ts
+@@ -3,7 +3,12 @@
+ import { open, stat } from "node:fs/promises";
+ import { isAbsolute } from "node:path";
+ import type { ComputeDriver } from "@openclaw-enterprise/contracts";
+-import type { ControllerWorkspaceFilesAccess } from "../gateway/contracts.ts";
++import {
++  ControllerWorkspaceFileUnknownOutcomeError,
++  isAllowedWorkspaceFileName,
++  type ControllerWorkspaceFileReadRequest,
++  type ControllerWorkspaceFilesAccess,
++} from "../gateway/contracts.ts";
+ import { createNativeWorkspaceFilesAccess } from "../gateway/workspace-files-client.ts";
+ import { DEVELOPMENT_HARNESS_DESCRIPTOR } from "./production-harness.ts";
+ 
+@@ -38,7 +43,7 @@
+   apiKeyPath: string,
+ ): ControllerWorkspaceFilesAccess {
+   validateGatewayApiKeyPath(apiKeyPath);
+-  return createNativeWorkspaceFilesAccess(async (request) => {
++  const native = createNativeWorkspaceFilesAccess(async (request) => {
+     const endpoint = computeDriver.getGatewayEndpoint?.(request.revision);
+     if (endpoint === undefined) {
+       return undefined;
+@@ -53,6 +58,61 @@
+       apiKey: await readWorkspaceFilesApiKey(apiKeyPath),
+     };
+   });
++  // Breadboard opt-in for one embedded assistant and exact selected revision.
++  // The public API still authorizes, validates and audits the operation.
++  const origin = URL.parse(process.env.OCC_BREADBOARD_WORKSPACE_ORIGIN ?? "");
++  const keyPath = process.env.OCC_BREADBOARD_WORKSPACE_KEY_PATH;
++  if (!origin || origin.protocol !== "https:" ||
++      origin.origin !== process.env.OCC_BREADBOARD_WORKSPACE_ORIGIN ||
++      !/^[a-z0-9-]+\.[a-z0-9-]+\.svc\.cluster\.local$/.test(origin.hostname) ||
++      !keyPath) return native;
++  validateGatewayApiKeyPath(keyPath);
++  function target(request: ControllerWorkspaceFileReadRequest): URL | undefined {
++    const { revision, filename } = request;
++    if (revision.harness.mode !== "embedded" || !isAllowedWorkspaceFileName(filename) ||
++        revision.namespaceId !== process.env.OCC_BREADBOARD_WORKSPACE_NAMESPACE ||
++        revision.agentId !== process.env.OCC_BREADBOARD_WORKSPACE_AGENT ||
++        revision.id !== process.env.OCC_BREADBOARD_WORKSPACE_REVISION) return undefined;
++    return new URL(`/workspace/${revision.namespaceId}/${revision.agentId}/${revision.id}/${filename}`, origin!);
++  }
++  return {
++    async read(request) {
++      const url = target(request);
++      if (!url) return native.read(request);
++      const response = await fetch(url, {
++        headers: { "x-api-key": await readWorkspaceFilesApiKey(keyPath) },
++        signal: request.signal,
++        redirect: "error",
++      });
++      if (response.status !== 200) {
++        await response.body?.cancel();
++        return { status: response.status === 404 ? "missing" : "unavailable" };
++      }
++      return { status: "ok", file: { name: request.filename, content: await response.text() } };
++    },
++    async write(request) {
++      const url = target(request);
++      if (!url) return native.write(request);
++      const key = await readWorkspaceFilesApiKey(keyPath);
++      request.signal.throwIfAborted();
++      try {
++        const response = await fetch(url, {
++          method: "PUT",
++          headers: { "x-api-key": key, "content-type": "text/plain; charset=utf-8" },
++          body: request.content,
++          signal: request.signal,
++          redirect: "error",
++        });
++        if (response.status !== 204) {
++          await response.body?.cancel();
++          return { status: "unavailable" };
++        }
++        return { status: "ok", file: { name: request.filename, size: Buffer.byteLength(request.content) } };
++      } catch (cause) {
++        throw new ControllerWorkspaceFileUnknownOutcomeError(undefined, { cause });
++      }
++    },
++  };
+ }
+ 
+ export function validateGatewayApiKeyPath(path: string): void {
+--- a/deploy/helm/openclaw-enterprise/values.yaml
++++ b/deploy/helm/openclaw-enterprise/values.yaml
+@@ -200,6 +200,12 @@
+     origin: ""
+     namespaceId: ""
+     agentId: ""
++  workspace:
++    origin: ""
++    secretName: ""
++    namespaceId: ""
++    agentId: ""
++    revisionId: ""
+ 
+ gatewayRouting:
+   # Requires operator-installed routing controllers/CRDs, an existing GatewayClass,
+--- a/deploy/helm/openclaw-enterprise/templates/deployments.yaml
++++ b/deploy/helm/openclaw-enterprise/templates/deployments.yaml
+@@ -4,6 +4,21 @@
+ {{- range $component := list "api" "worker" }}
+ {{- $oidcCa := and (eq $component "api") $.Values.auth.oidc $.Values.auth.oidc.enabled $.Values.auth.oidc.caSecretName }}
+ {{- $externalChat := $.Values.breadboardExternalChat }}
++{{- $workspace := $externalChat.workspace }}
++{{- $files := and (eq $component "api") $workspace.origin }}
++{{- if $files }}
++{{- if or (not $externalChat.origin) (not $externalChat.secondary.origin) }}
++{{- fail "breadboard workspace requires the primary and secondary external chat routes" }}
++{{- end }}
++{{- if not (regexMatch "^https://[a-z0-9-]+[.][a-z0-9-]+[.]svc[.]cluster[.]local(:[0-9]+)?$" $workspace.origin) }}
++{{- fail "breadboard workspace origin must be a private HTTPS Service origin" }}
++{{- end }}
++{{- if or (ne $workspace.namespaceId $externalChat.secondary.namespaceId) (ne $workspace.agentId $externalChat.secondary.agentId) }}
++{{- fail "breadboard workspace must target the secondary agent" }}
++{{- end }}
++{{- $_ := required "breadboard workspace secretName is required" $workspace.secretName }}
++{{- $_ := required "breadboard workspace revisionId is required" $workspace.revisionId }}
++{{- end }}
+ {{- if $externalChat.origin }}
+ {{- if $.Values.gatewayRouting.enabled }}
+ {{- fail "breadboardExternalChat is mutually exclusive with gatewayRouting" }}
+@@ -262,6 +277,11 @@
+               - key: {{ $.Values.database.caKey | quote }}
+                 path: {{ $.Values.database.caKey | quote }}
+         {{- end }}
++        {{- if $files }}
++        - name: breadboard-workspace
++          secret:
++            secretName: {{ $workspace.secretName | quote }}
++        {{- end }}
+         {{- if $externalChat.origin }}
+         - name: breadboard-chat
+           secret:
+@@ -410,6 +430,18 @@
+               value: {{ . | toJson | quote }}
+             {{- end }}
+             {{- include "openclaw.secretEnv" (dict "name" "OCC_DATABASE_URL" "secretName" $.Values.database.secretName "key" $.Values.database.appUrlKey) | nindent 12 }}
++            {{- if $files }}
++            - name: OCC_BREADBOARD_WORKSPACE_ORIGIN
++              value: {{ $workspace.origin | quote }}
++            - name: OCC_BREADBOARD_WORKSPACE_NAMESPACE
++              value: {{ $workspace.namespaceId | quote }}
++            - name: OCC_BREADBOARD_WORKSPACE_AGENT
++              value: {{ $workspace.agentId | quote }}
++            - name: OCC_BREADBOARD_WORKSPACE_REVISION
++              value: {{ $workspace.revisionId | quote }}
++            - name: OCC_BREADBOARD_WORKSPACE_KEY_PATH
++              value: /etc/openclaw/breadboard-workspace/api-key
++            {{- end }}
+             {{- if $externalChat.origin }}
+             - name: OCC_BREADBOARD_CHAT_ORIGIN
+               value: {{ $externalChat.origin | quote }}
+@@ -608,6 +640,11 @@
+               mountPath: {{ $.Values.database.caMountPath | quote }}
+               readOnly: true
+             {{- end }}
++            {{- if $files }}
++            - name: breadboard-workspace
++              mountPath: /etc/openclaw/breadboard-workspace
++              readOnly: true
++            {{- end }}
+             {{- if $externalChat.origin }}
+             - name: breadboard-chat
+               mountPath: /etc/openclaw/breadboard-chat

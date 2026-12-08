@@ -287,12 +287,13 @@ vagrant-reset: ## Delete namespace and reinstall (WARNING: destructive)
 
 HOST_PROJECT_ROOT := $(shell pwd)
 BREADBOARD_DOMAIN ?= local
+BREADBOARD_SLACK ?= 1
 BREADBOARD_SPLIT_DNS ?= 0
 BREADBOARD_UPDATE_HOSTS ?= 0
 FORCE_REBUILD ?= 1
 # published (pinned GHCR releases) or local (build from checkouts); see docs/releases.md
 BREADBOARD_IMAGE_SOURCE ?= published
-export BREADBOARD_DOMAIN BREADBOARD_SPLIT_DNS BREADBOARD_UPDATE_HOSTS FORCE_REBUILD BREADBOARD_IMAGE_SOURCE
+export BREADBOARD_DOMAIN BREADBOARD_SLACK BREADBOARD_SLACK_ADMIN_EMAIL BREADBOARD_SPLIT_DNS BREADBOARD_UPDATE_HOSTS FORCE_REBUILD BREADBOARD_IMAGE_SOURCE
 
 host-install-k3s: ## Install K3s on host with /data auto-detection
 	sudo bash deploy/scripts/01-install-k3s-host.sh
@@ -301,7 +302,7 @@ host-kubeconfig: ## Install protected user kubeconfig and configure Bash selecti
 	bash deploy/scripts/host-kubeconfig.sh
 
 host-deploy-all: ## Run full deployment from scratch on host
-	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
+	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SLACK="$${BREADBOARD_SLACK}" BREADBOARD_SLACK_ADMIN_EMAIL="$${BREADBOARD_SLACK_ADMIN_EMAIL}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
 
 host-rebuild-prereqs: ## Install cert-manager, namespace, CA, secrets, storage, and RBAC on host
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/02-install-cert-manager.sh
@@ -320,7 +321,7 @@ host-conformance: ## Run the Fullsend conformance triage and leave an evidence f
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/24-run-conformance-triage.sh
 
 host-conformance-all: ## Deploy, reset conformance state, then run the triage (prompts)
-	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
+	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SLACK="$${BREADBOARD_SLACK}" BREADBOARD_SLACK_ADMIN_EMAIL="$${BREADBOARD_SLACK_ADMIN_EMAIL}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/25-reset-conformance.sh
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/24-run-conformance-triage.sh
 
@@ -511,6 +512,21 @@ host-relay-admin-key: ## Print the Model Relay admin console key
 host-logs-relay: ## Follow Model Relay logs on host
 	kubectl logs -n ai-pipeline -l app=model-relay -f
 
+host-deploy-slack: ## Deploy the pinned Slack emulator and preserve any existing workspace
+	bash deploy/slack/install.sh
+
+host-rebuild-slack: ## Rebuild the pinned Slack emulator and roll it out
+	bash deploy/slack/install.sh --rebuild
+
+host-build-occ: ## Build/import the pinned OCC controller and routing components without deploying
+	bash deploy/occ/build-profile-images.sh "$${OCC_CHECKOUT:-checkouts/openclaw-enterprise}" "$${OCC_UPSTREAM_CONTROLLER_IMAGE:?set OCC_UPSTREAM_CONTROLLER_IMAGE}"
+
+host-install-occ: ## Install the pinned, opt-in OCC control plane (see deploy/occ/README.md)
+	bash deploy/occ/install-profile.sh --install "$${OCC_CONTEXT:?set OCC_CONTEXT}" "$${OCC_CHECKOUT:-checkouts/openclaw-enterprise}" "$${OCC_CONTROLLER_IMAGE:?set OCC_CONTROLLER_IMAGE}" "$${OCC_RUNTIME_IMAGE:?set OCC_RUNTIME_IMAGE}" "$${OCC_ADMIN_EMAIL:?set OCC_ADMIN_EMAIL}" "$${OCC_SITE_VALUES:-}"
+
+host-check-occ: ## Check the pinned OCC chart and Breadboard patches without deploying
+	bash deploy/occ/check-profile.sh "$${OCC_CHECKOUT:-checkouts/openclaw-enterprise}"
+
 host-rebuild-hooksink: ## Rebuild and redeploy the webhook sink on host
 	@echo "==> Building webhook sink image..."
 	PROJECT_ROOT=$(HOST_PROJECT_ROOT) bash deploy/scripts/05n-build-hooksink.sh
@@ -648,7 +664,7 @@ host-reset: ## Delete namespace and reinstall on host (WARNING: destructive)
 	@echo "WARNING: This will delete the ai-pipeline namespace and all resources!"
 	@read -p "Are you sure? (yes/no): " confirm && [ "$$confirm" = "yes" ]
 	kubectl delete namespace ai-pipeline || true
-	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
+	sudo PROJECT_ROOT=$(HOST_PROJECT_ROOT) BREADBOARD_DOMAIN="$${BREADBOARD_DOMAIN}" BREADBOARD_SLACK="$${BREADBOARD_SLACK}" BREADBOARD_SLACK_ADMIN_EMAIL="$${BREADBOARD_SLACK_ADMIN_EMAIL}" BREADBOARD_SPLIT_DNS="$${BREADBOARD_SPLIT_DNS}" BREADBOARD_UPDATE_HOSTS="$${BREADBOARD_UPDATE_HOSTS}" FORCE_REBUILD="$${FORCE_REBUILD}" BREADBOARD_IMAGE_SOURCE="$${BREADBOARD_IMAGE_SOURCE}" bash deploy/scripts/deploy-all.sh
 
 ##@ Lima: Apple Silicon VM (vz + Rosetta)
 

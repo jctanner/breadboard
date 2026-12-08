@@ -1,0 +1,81 @@
+--- a/apps/controller/src/drivers/compute/kubernetes/index.ts
++++ b/apps/controller/src/drivers/compute/kubernetes/index.ts
+@@ -5746,8 +5746,10 @@
+   }
+ 
+   // Breadboard chat-only transport. This is an operator setting, not an Agent URL.
+-  private breadboardChatOrigin(): URL | undefined {
+-    const input = process.env.OCC_BREADBOARD_CHAT_ORIGIN;
++  private breadboardChatOrigin(secondary = false): URL | undefined {
++    const input = secondary
++      ? process.env.OCC_BREADBOARD_CHAT_SECONDARY_ORIGIN
++      : process.env.OCC_BREADBOARD_CHAT_ORIGIN;
+     if (
+       !input || !process.env.OCC_GATEWAY_API_KEY_PATH ||
+       this.options.gatewayRouting || this.options.executionCluster
+@@ -5805,11 +5807,16 @@
+       return { status: "disabled" };
+     }
+     const endpoint = this.getGatewayEndpoint(revision);
+-    const external = revision.harness.mode === "embedded" &&
+-      target === "main" &&
+-      revision.namespaceId === process.env.OCC_BREADBOARD_CHAT_NAMESPACE &&
+-      revision.agentId === process.env.OCC_BREADBOARD_CHAT_AGENT
+-      ? this.breadboardChatOrigin() : undefined;
++    let external: URL | undefined;
++    if (revision.harness.mode === "embedded" && target === "main") {
++      if (revision.namespaceId === process.env.OCC_BREADBOARD_CHAT_NAMESPACE &&
++          revision.agentId === process.env.OCC_BREADBOARD_CHAT_AGENT) {
++        external = this.breadboardChatOrigin();
++      } else if (revision.namespaceId === process.env.OCC_BREADBOARD_CHAT_SECONDARY_NAMESPACE &&
++                 revision.agentId === process.env.OCC_BREADBOARD_CHAT_SECONDARY_AGENT) {
++        external = this.breadboardChatOrigin(true);
++      }
++    }
+     if (!admitted || chat?.enabled !== true || (!endpoint && !external)) {
+       return { status: "unavailable" };
+     }
+--- a/deploy/helm/openclaw-enterprise/values.yaml
++++ b/deploy/helm/openclaw-enterprise/values.yaml
+@@ -196,6 +196,10 @@
+   secretName: ""
+   namespaceId: ""
+   agentId: ""
++  secondary:
++    origin: ""
++    namespaceId: ""
++    agentId: ""
+ 
+ gatewayRouting:
+   # Requires operator-installed routing controllers/CRDs, an existing GatewayClass,
+--- a/deploy/helm/openclaw-enterprise/templates/deployments.yaml
++++ b/deploy/helm/openclaw-enterprise/templates/deployments.yaml
+@@ -14,6 +14,13 @@
+ {{- $_ := required "breadboardExternalChat.secretName is required" $externalChat.secretName }}
+ {{- $_ := required "breadboardExternalChat.namespaceId is required" $externalChat.namespaceId }}
+ {{- $_ := required "breadboardExternalChat.agentId is required" $externalChat.agentId }}
++{{- if $externalChat.secondary.origin }}
++{{- if not (regexMatch "^https://[a-z0-9-]+[.][a-z0-9-]+[.]svc[.]cluster[.]local(:[0-9]+)?$" $externalChat.secondary.origin) }}
++{{- fail "breadboardExternalChat.secondary.origin must be a private HTTPS Service origin" }}
++{{- end }}
++{{- $_ := required "breadboardExternalChat.secondary.namespaceId is required" $externalChat.secondary.namespaceId }}
++{{- $_ := required "breadboardExternalChat.secondary.agentId is required" $externalChat.secondary.agentId }}
++{{- end }}
+ {{- if or $.Values.agentNativeAdmin.enabled $oidcCa }}
+ {{- fail "breadboardExternalChat MVP is chat only and does not support native admin or a combined OIDC CA bundle" }}
+ {{- end }}
+@@ -410,6 +417,14 @@
+               value: {{ $externalChat.namespaceId | quote }}
+             - name: OCC_BREADBOARD_CHAT_AGENT
+               value: {{ $externalChat.agentId | quote }}
++            {{- if $externalChat.secondary.origin }}
++            - name: OCC_BREADBOARD_CHAT_SECONDARY_ORIGIN
++              value: {{ $externalChat.secondary.origin | quote }}
++            - name: OCC_BREADBOARD_CHAT_SECONDARY_NAMESPACE
++              value: {{ $externalChat.secondary.namespaceId | quote }}
++            - name: OCC_BREADBOARD_CHAT_SECONDARY_AGENT
++              value: {{ $externalChat.secondary.agentId | quote }}
++            {{- end }}
+             - name: OCC_GATEWAY_API_KEY_PATH
+               value: /etc/openclaw/breadboard-chat/key
+             - name: NODE_EXTRA_CA_CERTS

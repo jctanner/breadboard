@@ -1,0 +1,485 @@
+diff --git a/crates/server/src/config.rs b/crates/server/src/config.rs
+index 7f6df1c..b5eaa54 100644
+--- a/crates/server/src/config.rs
++++ b/crates/server/src/config.rs
+@@ -19,6 +19,8 @@ pub struct Config {
+     pub trigger_ttl: std::time::Duration,
+     /// Bearer token for the test harness (`/_emu/*`); the harness is off without one.
+     pub admin_token: Option<String>,
++    /// Bearer token for read-only conversation inspection, independent of the harness.
++    pub qe_read_token: Option<String>,
+     /// Start with Slack-like rate limits on (they can be toggled at runtime).
+     pub rate_limits: bool,
+     /// A fixture to load at startup when the database has no users yet.
+@@ -40,6 +42,7 @@ impl Default for Config {
+             event_retry_delays: [1, 60, 300].map(std::time::Duration::from_secs).to_vec(),
+             trigger_ttl: std::time::Duration::from_secs(3),
+             admin_token: None,
++            qe_read_token: None,
+             rate_limits: false,
+             seed_file: None,
+             max_file_bytes: 50 * 1024 * 1024,
+@@ -74,6 +77,7 @@ impl Config {
+                 Err(_) => d.trigger_ttl,
+             },
+             admin_token: env::var("EMU_ADMIN_TOKEN").ok().filter(|t| !t.is_empty()),
++            qe_read_token: env::var("EMU_QE_READ_TOKEN").ok().filter(|t| !t.is_empty()),
+             rate_limits: match env::var("EMU_RATE_LIMITS") {
+                 Ok(v) => parse_bool(&v).context("EMU_RATE_LIMITS")?,
+                 Err(_) => d.rate_limits,
+diff --git a/crates/server/src/harness/conversations.rs b/crates/server/src/harness/conversations.rs
+new file mode 100644
+index 0000000..08ab48a
+--- /dev/null
++++ b/crates/server/src/harness/conversations.rs
+@@ -0,0 +1,95 @@
++//! Read-only inspection of persisted conversations, without a member identity.
++
++use axum::Json;
++use axum::extract::{Path, Query, State};
++use axum::http::{StatusCode, header};
++use axum::response::{IntoResponse, Response};
++use serde::Deserialize;
++use serde_json::{Value, json};
++
++use super::error;
++use crate::AppState;
++use crate::api::{ApiResult, shapes};
++
++#[derive(Deserialize)]
++pub(super) struct ConversationQuery {
++    limit: Option<u32>,
++    cursor: Option<String>,
++    thread_ts: Option<String>,
++}
++
++impl ConversationQuery {
++    fn limit(&self) -> ApiResult<usize> {
++        match self.limit.unwrap_or(100) {
++            limit @ 1..=200 => Ok(limit as usize),
++            _ => Err(error(
++                StatusCode::BAD_REQUEST,
++                "invalid_arguments",
++                "limit must be 1 to 200",
++            )),
++        }
++    }
++}
++
++fn private_json(body: Value) -> Response {
++    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
++}
++
++pub(super) async fn list(
++    State(state): State<AppState>,
++    Path(team): Path<String>,
++    Query(page): Query<ConversationQuery>,
++) -> ApiResult<Response> {
++    let limit = page.limit()?;
++    if state.store.get_workspace(&team).await?.is_none() {
++        return Err(error(StatusCode::NOT_FOUND, "team_not_found", "workspace ID not found"));
++    }
++    let mut rows = state
++        .store
++        .admin_conversations(&team, page.cursor.as_deref().unwrap_or_default(), limit as i64 + 1)
++        .await?;
++    let has_more = rows.len() > limit;
++    rows.truncate(limit);
++    let next = has_more.then(|| rows.last().expect("nonempty page").id.as_str());
++    Ok(private_json(
++        json!({"ok": true, "conversations": rows, "next_cursor": next}),
++    ))
++}
++
++pub(super) async fn messages(
++    State(state): State<AppState>,
++    Path((team, channel)): Path<(String, String)>,
++    Query(query): Query<ConversationQuery>,
++) -> ApiResult<Response> {
++    let limit = query.limit()?;
++    // A channel ID from another workspace must be indistinguishable from a missing one.
++    if !state
++        .store
++        .get_conversation(&channel)
++        .await?
++        .is_some_and(|c| c.team_id == team)
++    {
++        return Err(error(
++            StatusCode::NOT_FOUND,
++            "channel_not_found",
++            "conversation not found in workspace",
++        ));
++    }
++    let mut rows = state
++        .store
++        .admin_messages(
++            &team,
++            &channel,
++            query.cursor.as_deref(),
++            query.thread_ts.as_deref(),
++            limit as i64 + 1,
++        )
++        .await?;
++    let has_more = rows.len() > limit;
++    rows.truncate(limit);
++    let next = has_more.then(|| rows.last().expect("nonempty page").ts.as_str());
++    let messages = shapes::messages(&state, &channel, &rows).await?;
++    Ok(private_json(
++        json!({"ok": true, "messages": messages, "next_cursor": next}),
++    ))
++}
+diff --git a/crates/server/src/harness/mod.rs b/crates/server/src/harness/mod.rs
+index d36e6c7..2843811 100644
+--- a/crates/server/src/harness/mod.rs
++++ b/crates/server/src/harness/mod.rs
+@@ -1,8 +1,10 @@
+ //! The test harness (`/_emu/*`): reset, fixtures, call and delivery logs,
+ //! acting as a person, waiting for events, and rate-limit controls. It isn't
+ //! part of Slack's API. It's off unless `EMU_ADMIN_TOKEN` is set, and every
+-//! request must send that token as `Authorization: Bearer …`.
++//! request must send that token as `Authorization: Bearer …`. Conversation
++//! inspection may also be enabled independently with `EMU_QE_READ_TOKEN`.
+ 
++mod conversations;
+ mod seed;
+ 
+ pub use seed::seed_file_on_empty;
+@@ -71,6 +73,13 @@ impl ApiLog {
+ }
+ 
+ pub fn routes(state: AppState) -> Router<AppState> {
++    let inspection = Router::new()
++        .route("/workspaces/{team}/conversations", get(conversations::list))
++        .route(
++            "/workspaces/{team}/conversations/{channel}/messages",
++            get(conversations::messages),
++        )
++        .route_layer(middleware::from_fn_with_state(state.clone(), require_inspection));
+     Router::new()
+         .route("/reset", post(reset))
+         .route("/seed", post(seed::seed))
+@@ -82,6 +91,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
+         .route("/as/{user}/{method}", post(act_as))
+         .route("/rate-limits", get(rate_limits).post(set_rate_limits))
+         .route_layer(middleware::from_fn_with_state(state, require_admin))
++        .merge(inspection)
+ }
+ 
+ fn error(status: StatusCode, code: &str, message: impl Into<String>) -> ApiError {
+@@ -89,14 +99,22 @@ fn error(status: StatusCode, code: &str, message: impl Into<String>) -> ApiError
+ }
+ 
+ async fn require_admin(State(state): State<AppState>, req: Request, next: Next) -> Response {
+-    let Some(expected) = &state.config.admin_token else {
++    authorize(req, next, [&state.config.admin_token, &None]).await
++}
++
++async fn require_inspection(State(state): State<AppState>, req: Request, next: Next) -> Response {
++    authorize(req, next, [&state.config.admin_token, &state.config.qe_read_token]).await
++}
++
++async fn authorize(req: Request, next: Next, allowed: [&Option<String>; 2]) -> Response {
++    if allowed.iter().all(|token| token.is_none()) {
+         return error(
+             StatusCode::NOT_FOUND,
+             "harness_disabled",
+-            "Set EMU_ADMIN_TOKEN to turn on the test harness.",
++            "No token configured for this endpoint.",
+         )
+         .into_response();
+-    };
++    }
+     let given = req
+         .headers()
+         .get(header::AUTHORIZATION)
+@@ -104,11 +122,12 @@ async fn require_admin(State(state): State<AppState>, req: Request, next: Next)
+         .and_then(|v| v.strip_prefix("Bearer "))
+         .unwrap_or_default();
+     // Comparing digests keeps the comparison time independent of the token.
+-    if sha256_hex(given) != sha256_hex(expected) {
++    let given = sha256_hex(given);
++    if !allowed.into_iter().flatten().any(|token| given == sha256_hex(token)) {
+         return error(
+             StatusCode::UNAUTHORIZED,
+             "invalid_auth",
+-            "Send EMU_ADMIN_TOKEN as a bearer token.",
++            "Send a valid bearer token for this endpoint.",
+         )
+         .into_response();
+     }
+diff --git a/crates/server/tests/harness.rs b/crates/server/tests/harness.rs
+index c6b2909..083f6ca 100644
+--- a/crates/server/tests/harness.rs
++++ b/crates/server/tests/harness.rs
+@@ -88,6 +88,150 @@ async fn harness_needs_its_token() {
+     assert_eq!(get(&h, "/seq").await.body["ok"], true);
+ }
+ 
++#[tokio::test]
++async fn admin_conversation_reads_require_harness_bearer() {
++    let off = Harness::new().await;
++    let h = harness().await;
++    for path in ["/workspaces/T/conversations", "/workspaces/T/conversations/C/messages"] {
++        let path = format!("/_emu{path}");
++        assert_eq!(off.get(&path, None).await.body["error"], "harness_disabled");
++        assert_eq!(h.get(&path, None).await.status, StatusCode::UNAUTHORIZED);
++        let req = Request::get(&path)
++            .header(header::AUTHORIZATION, "Bearer xoxb-not-an-admin")
++            .body(Body::empty())
++            .unwrap();
++        assert_eq!(h.send(req).await.status, StatusCode::UNAUTHORIZED);
++    }
++}
++
++#[tokio::test]
++async fn inspection_token_does_not_enable_harness_writes() {
++    let h = Harness::with_config(|config| config.qe_read_token = Some(ADMIN.into())).await;
++    let r = get(&h, "/workspaces/T-missing/conversations").await;
++    assert_eq!(r.body["error"], "team_not_found");
++    for (path, body) in [("/reset", json!({})), ("/as/alice/chat.postMessage", json!({}))] {
++        let r = post(&h, path, body).await;
++        assert_eq!(r.body["error"], "harness_disabled");
++    }
++}
++
++#[tokio::test]
++async fn admin_inspects_private_archived_and_dm_messages_across_pages() {
++    let h = harness().await;
++    let fixture = format!(
++        "{}\n  - domain: other\n    name: Other\n",
++        FIXTURE.replace("      - name: bob", "      - name: bob\n      - name: carol")
++    );
++    let seeded = emu(&h, Method::POST, "/seed", Some(("application/yaml", fixture))).await;
++    assert_eq!(seeded.status, StatusCode::OK, "{}", seeded.body);
++    let acme = &seeded.body["workspaces"]["acme"];
++    let team = acme["id"].as_str().unwrap();
++    let other = seeded.body["workspaces"]["other"]["id"].as_str().unwrap();
++    let secret = acme["channels"]["secret"].as_str().unwrap();
++    let bob = acme["users"]["bob"].as_str().unwrap();
++    let root = post(
++        &h,
++        "/as/alice/chat.postMessage?team=acme",
++        json!({"channel":secret,"text":"private root"}),
++    )
++    .await;
++    let root_ts = root.body["ts"].as_str().unwrap();
++    let reply = post(
++        &h,
++        "/as/alice/chat.postMessage?team=acme",
++        json!({"channel":secret,"text":"private reply","thread_ts":root_ts}),
++    )
++    .await;
++    assert_eq!(reply.body["ok"], true, "{}", reply.body);
++    let outsider = post(&h, "/as/bob/conversations.history?team=acme", json!({"channel":secret})).await;
++    assert_eq!(outsider.body["ok"], false);
++    let archived = post(
++        &h,
++        "/as/alice/conversations.archive?team=acme",
++        json!({"channel":secret}),
++    )
++    .await;
++    assert_eq!(archived.body["ok"], true, "{}", archived.body);
++    let dm = post(&h, "/as/alice/conversations.open?team=acme", json!({"users":bob})).await;
++    let dm_id = dm.body["channel"]["id"].as_str().unwrap();
++    let dm_msg = post(
++        &h,
++        "/as/alice/chat.postMessage?team=acme",
++        json!({"channel":dm_id,"text":"direct message"}),
++    )
++    .await;
++    assert_eq!(dm_msg.body["ok"], true, "{}", dm_msg.body);
++    let group_dm = post(
++        &h,
++        "/as/alice/conversations.open?team=acme",
++        json!({
++            "users":format!("{bob},{}", acme["users"]["carol"].as_str().unwrap())
++        }),
++    )
++    .await;
++    let group_id = group_dm.body["channel"]["id"].as_str().expect("group DM");
++
++    let base = format!("/workspaces/{team}/conversations");
++    let mut path = format!("{base}?limit=1");
++    let mut conversations = Vec::new();
++    loop {
++        let page = get(&h, &path).await;
++        assert_eq!(page.status, StatusCode::OK, "{}", page.body);
++        assert_eq!(page.headers[header::CACHE_CONTROL], "no-store");
++        let rows = page.body["conversations"].as_array().unwrap();
++        assert_eq!(rows.len(), 1);
++        assert!(!conversations.iter().any(|c: &Value| c["id"] == rows[0]["id"]));
++        conversations.push(rows[0].clone());
++        let Some(cursor) = page.body["next_cursor"].as_str() else {
++            break;
++        };
++        path = format!("{base}?limit=1&cursor={cursor}");
++    }
++    assert!(
++        conversations
++            .iter()
++            .any(|c| c["id"] == secret && c["is_private"] == true && c["is_archived"] == true)
++    );
++    assert!(conversations.iter().any(|c| c["id"] == dm_id && c["is_im"] == true));
++    assert!(
++        conversations
++            .iter()
++            .any(|c| c["id"] == group_id && c["is_mpim"] == true)
++    );
++    assert!(
++        conversations
++            .iter()
++            .any(|c| c["name"] == "deploys" && c["is_private"] == false)
++    );
++    let dm_page = get(&h, &format!("{base}/{dm_id}/messages")).await;
++    assert_eq!(dm_page.body["messages"][0]["text"], "direct message");
++
++    let msg_path = format!("{base}/{secret}/messages");
++    let first = get(&h, &format!("{msg_path}?limit=1")).await;
++    assert_eq!(first.body["messages"][0]["subtype"], "channel_archive");
++    let cursor = first.body["next_cursor"].as_str().unwrap();
++    let second = get(&h, &format!("{msg_path}?limit=1&cursor={cursor}")).await;
++    assert_eq!(second.body["messages"][0]["text"], "private reply");
++    assert_eq!(second.body["messages"][0]["thread_ts"], root_ts);
++    let cursor = second.body["next_cursor"].as_str().unwrap();
++    let next = get(&h, &format!("{msg_path}?limit=1&cursor={cursor}")).await;
++    assert_eq!(next.body["messages"][0]["ts"], root_ts);
++    assert_eq!(next.body["messages"][0]["reply_count"], 1);
++    assert!(next.body["next_cursor"].is_null());
++    let thread = get(&h, &format!("{msg_path}?thread_ts={root_ts}")).await;
++    let messages = thread.body["messages"].as_array().unwrap();
++    assert_eq!(messages.len(), 2);
++    assert_eq!(messages[0]["text"], "private reply");
++    assert_eq!(messages[1]["text"], "private root");
++    let foreign = get(&h, &format!("/workspaces/{other}/conversations/{secret}/messages")).await;
++    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
++    assert_eq!(foreign.body["error"], "channel_not_found");
++    assert_eq!(
++        get(&h, &format!("{base}?limit=201")).await.status,
++        StatusCode::BAD_REQUEST
++    );
++}
++
+ #[tokio::test]
+ async fn seeding_creates_people_apps_and_history() {
+     let h = harness().await;
+diff --git a/crates/store/src/backend.rs b/crates/store/src/backend.rs
+index 937b004..c993e9e 100644
+--- a/crates/store/src/backend.rs
++++ b/crates/store/src/backend.rs
+@@ -928,6 +928,18 @@ macro_rules! sql_store {
+                     .collect())
+             }
+ 
++            async fn admin_conversations(&self, team_id: &str, after: &str, limit: i64) -> Result<Vec<Conversation>> {
++                Ok(sqlx::query(prep("SELECT * FROM conversations WHERE team_id = ? AND id > ? ORDER BY id LIMIT ?"))
++                    .bind(team_id)
++                    .bind(after)
++                    .bind(limit)
++                    .fetch_all(&self.pool)
++                    .await?
++                    .iter()
++                    .map(conversation_row)
++                    .collect())
++            }
++
+             async fn add_member(&self, conversation_id: &str, user_id: &str) -> Result<bool> {
+                 let r = sqlx::query(
+                     prep("INSERT INTO conversation_members (conversation_id, user_id, joined) VALUES (?, ?, ?)
+@@ -1128,6 +1140,32 @@ macro_rules! sql_store {
+                     .collect())
+             }
+ 
++            async fn admin_messages(
++                &self, team_id: &str, channel_id: &str, before: Option<&str>, thread_ts: Option<&str>, limit: i64,
++            ) -> Result<Vec<Message>> {
++                let mut args = <$args>::default();
++                args.add(team_id).expect("bind");
++                args.add(channel_id).expect("bind");
++                let mut sql = "SELECT x.* FROM messages x WHERE x.team_id = ? AND x.channel_id = ?".to_owned();
++                if let Some(before) = before {
++                    sql.push_str(" AND x.ts < ?");
++                    args.add(before).expect("bind");
++                }
++                if let Some(thread_ts) = thread_ts {
++                    sql.push_str(" AND (x.thread_ts = ? OR x.ts = ?)");
++                    args.add(thread_ts).expect("bind");
++                    args.add(thread_ts).expect("bind");
++                }
++                sql.push_str(" ORDER BY x.ts DESC LIMIT ?");
++                args.add(limit).expect("bind");
++                Ok(sqlx::query_with(prep(&sql), args)
++                    .fetch_all(&self.pool)
++                    .await?
++                    .into_iter()
++                    .map(message_row)
++                    .collect())
++            }
++
+             async fn replies(&self, channel_id: &str, thread_ts: &str, range: &TsRange, limit: i64) -> Result<Vec<Message>> {
+                 let mut args = <$args>::default();
+                 args.add(channel_id).expect("bind");
+diff --git a/crates/store/src/lib.rs b/crates/store/src/lib.rs
+index 15942ae..34c1369 100644
+--- a/crates/store/src/lib.rs
++++ b/crates/store/src/lib.rs
+@@ -165,6 +165,9 @@ pub trait Store: Send + Sync + 'static {
+     async fn update_conversation(&self, conv: &Conversation) -> Result<()>;
+     async fn list_conversations(&self, q: ConversationQuery<'_>) -> Result<Vec<Conversation>>;
+ 
++    /// Harness-only listing, independent of membership and archive state.
++    async fn admin_conversations(&self, team_id: &str, after: &str, limit: i64) -> Result<Vec<Conversation>>;
++
+     // Membership
+     /// Returns false if the user was already a member.
+     async fn add_member(&self, conversation_id: &str, user_id: &str) -> Result<bool>;
+@@ -186,6 +189,15 @@ pub trait Store: Send + Sync + 'static {
+     async fn delete_message(&self, channel_id: &str, ts: &str) -> Result<()>;
+     /// Channel-level messages (top-level and broadcast replies), newest first.
+     async fn history(&self, channel_id: &str, range: &TsRange, limit: i64) -> Result<Vec<Message>>;
++    /// Harness-only listing of saved messages, including non-broadcast replies, newest first.
++    async fn admin_messages(
++        &self,
++        team_id: &str,
++        channel_id: &str,
++        before: Option<&str>,
++        thread_ts: Option<&str>,
++        limit: i64,
++    ) -> Result<Vec<Message>>;
+     /// A thread's parent and replies, oldest first.
+     async fn replies(&self, channel_id: &str, thread_ts: &str, range: &TsRange, limit: i64) -> Result<Vec<Message>>;
+     async fn thread_summaries(&self, channel_id: &str, parents: &[String]) -> Result<HashMap<String, ThreadSummary>>;
+diff --git a/docs/HARNESS.md b/docs/HARNESS.md
+index 0c12e3e..7197ef2 100644
+--- a/docs/HARNESS.md
++++ b/docs/HARNESS.md
+@@ -42,6 +42,30 @@ reply = h.wait(after=seq, type="message", user=bot_user, contains="green")   # G
+ | `GET /_emu/deliveries` | Recent deliveries to apps: events, interactions, slash commands and their retries, plus `response_url` posts from apps. |
+ | `GET/POST /_emu/rate-limits` | Rate-limit status and settings. |
+ 
++### Inspecting stored Slack conversations
++
++- `GET /_emu/workspaces/{team_id}/conversations` returns
++  `{ok, conversations, next_cursor}`, ordered by conversation ID. Includes
++  public and private channels, archived channels, DMs and group DMs. DM
++  records include their comma-separated participant IDs in `dm_key`.
++- `GET /_emu/workspaces/{team_id}/conversations/{channel_id}/messages`
++  returns `{ok, messages, next_cursor}`, newest first, including thread replies
++  that were not broadcast. Pass `thread_ts=<parent-ts>` to read only that
++  thread's parent and replies. Messages use Slack's usual message shape with
++  sender, timestamp and thread metadata.
++
++Use the workspace ID from the fixture seed response (not its domain).
++Send `limit` (default 100, max 200) and pass `next_cursor` back as `cursor`
++with the same path and filters until it is null. A conversation ID from
++another workspace returns 404. The listing reads current saved messages,
++not the bounded event buffer, and cannot recover deleted or ephemeral messages.
++
++These read-only routes do not impersonate a member. Set
++`EMU_QE_READ_TOKEN` to enable just these routes without enabling the harness.
++If `EMU_ADMIN_TOKEN` is configured, that token can also read conversations and
++authorizes administrative writes such as reset. Give QE readers the
++inspection-only token when they do not need to manage fixtures.
++
+ ### Waiting for events
+ 
+ Events are what the web UI and apps hear about: `message` (including
